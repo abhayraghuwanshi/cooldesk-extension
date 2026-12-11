@@ -111,6 +111,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
           COOLDESK_INSTALL_SOURCE: ${{ matrix.install_source }}
           # Tagged builds report channel=release; manual test runs report "test"
           # so they never count as real users (see release_channel in lib.rs).
@@ -157,12 +163,6 @@ jobs:
               }
             }
 
-      - name: Repack DMG with fix script (test only, macOS)
-        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
-        run: |
-          chmod +x scripts/repack-mac-dmg.sh
-          bash scripts/repack-mac-dmg.sh ${{ matrix.target }}
-
       - name: Test installation (macOS)
         if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
         run: |
@@ -176,10 +176,10 @@ jobs:
           echo "==> DMG mounted"
 
           APP=$(find /Volumes/CoolDeskTest -name "*.app" -maxdepth 1 | head -1)
+          codesign --verify --deep --strict "$APP"
+          spctl --assess --type execute --verbose=4 "$APP"
           cp -r "$APP" /tmp/CoolDesk-test.app
           hdiutil detach /Volumes/CoolDeskTest -quiet
-
-          xattr -cr /tmp/CoolDesk-test.app
 
           MAIN_BIN=$(find /tmp/CoolDesk-test.app/Contents/MacOS -maxdepth 1 -type f | head -1)
           [ -x "$MAIN_BIN" ] || (echo "ERROR: main binary not executable" && exit 1)
@@ -224,6 +224,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
           COOLDESK_INSTALL_SOURCE: ${{ matrix.install_source }}
           # Tagged builds report channel=release; manual test runs report "test"
           # so they never count as real users (see release_channel in lib.rs).
@@ -236,15 +242,12 @@ jobs:
           updaterJsonKeepUniversal: true
           updaterJsonPreferNsis: true
 
-      - name: Repack DMG with fix script (macOS)
+      - name: Verify macOS release signature and notarization
         if: github.event_name == 'push' && runner.os == 'macOS'
         run: |
-          chmod +x scripts/repack-mac-dmg.sh
-          bash scripts/repack-mac-dmg.sh ${{ matrix.target }}
-          DMG=$(find src-tauri/target/${{ matrix.target }}/release/bundle/dmg -name "*.dmg" | head -1)
-          gh release upload ${{ github.ref_name }} "$DMG" --clobber --repo ${{ github.repository }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
+          apps=(src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app)
+          codesign --verify --deep --strict "${apps[0]}"
+          spctl --assess --type execute --verbose=4 "${apps[0]}"
 
       # Sign the built artifacts and re-upload to replace unsigned ones
       - name: Sign artifacts (Windows)
