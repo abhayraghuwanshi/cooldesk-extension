@@ -496,3 +496,6 @@
     border-radius: 16px;
   }
 }
+.bg-solid-color {
+  background: var(--cooldesk-background-color, #121420);
+}

@@ -1,3 +1,4 @@
+import { loadBackgroundColor, saveBackgroundColor } from '../../../utils/backgroundColor';
 import { useCallback, useState } from 'react';
 import { fontFamilies } from '../../../utils/fontUtils';
 import FontFamilyDropdown from './FontFamilyDropdown';
@@ -23,11 +24,12 @@ const ThemesTab = ({
   onUnsplashApiKeyChange = () => { }
 }) => {
   const t = useT();
+  const [solidColor, setSolidColor] = useState(loadBackgroundColor);
   const [showAllThemes, setShowAllThemes] = useState(false);
   const [showUnsplash, setShowUnsplash] = useState(false);
   // Remember the last gradient theme so switching back from Wallpaper restores it
   const [lastGradient, setLastGradient] = useState(
-    wallpaperEnabled ? 'crimson-fire' : (selectedTheme || 'crimson-fire')
+    wallpaperEnabled || selectedTheme === 'solid-color' ? 'crimson-fire' : (selectedTheme || 'crimson-fire')
   );
   const [unsplashSearchQuery, setUnsplashSearchQuery] = useState('');
   const [unsplashResults, setUnsplashResults] = useState([]);
@@ -229,7 +231,7 @@ const ThemesTab = ({
   const renderWallpaperGrid = (list) => (
     <div style={{
       display: 'grid',
-      gridTemplateColumns: 'repeat(5, 1fr)',
+      gridTemplateColumns: 'repeat(var(--settings-gallery-columns, 5), minmax(0, 1fr))',
       gap: '10px',
       marginBottom: '8px'
     }}>
@@ -301,7 +303,7 @@ const ThemesTab = ({
 
 
   // Themes and wallpaper are two modes of the same "background" choice
-  const bgMode = wallpaperEnabled ? 'wallpaper' : 'theme';
+  const bgMode = wallpaperEnabled ? 'wallpaper' : selectedTheme === 'solid-color' ? 'solid' : 'theme';
   const gradientThemes = themes.filter(t => t.type !== 'wallpaper');
 
   const selectBackgroundMode = (mode) => {
@@ -310,7 +312,7 @@ const ThemesTab = ({
       onThemeChange('wallpaper-custom');
     } else {
       onWallpaperEnabledChange(false);
-      onThemeChange(lastGradient || gradientThemes[0].id);
+      onThemeChange(mode === 'solid' ? 'solid-color' : lastGradient || gradientThemes[0].id);
     }
   };
 
@@ -318,7 +320,7 @@ const ThemesTab = ({
     <div style={{ padding: '16px 0' }}>
       <h4 style={{
         margin: '0 0 16px 0',
-        color: '#e5e7eb',
+        color: 'var(--settings-text, #e5e7eb)',
         fontSize: 'var(--font-2xl)',
         fontWeight: '600'
       }}>
@@ -326,7 +328,7 @@ const ThemesTab = ({
       </h4>
       <p style={{
         margin: '0 0 16px 0',
-        color: '#9ca3af',
+        color: 'var(--settings-muted, #9ca3af)',
         fontSize: 'var(--font-base)',
         lineHeight: '1.5'
       }}>
@@ -338,13 +340,14 @@ const ThemesTab = ({
         display: 'inline-flex',
         gap: '4px',
         padding: '4px',
-        background: 'rgba(255, 255, 255, 0.04)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--settings-surface, rgba(255, 255, 255, 0.04))',
+        border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.08))',
         borderRadius: '12px',
         marginBottom: '20px'
       }}>
         {[
           { id: 'theme', label: `🎨 ${t('ap.gradientThemes')}` },
+          { id: 'solid', label: t('ap.solidColor') },
           { id: 'wallpaper', label: `🖼️ ${t('ap.wallpaper')}` }
         ].map(({ id, label }) => {
           const active = bgMode === id;
@@ -372,11 +375,23 @@ const ThemesTab = ({
         })}
       </div>
 
+      {bgMode === 'solid' && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+          {t('ap.solidColor')}
+          <input type="color" value={solidColor} onChange={event => {
+            const value = event.target.value;
+            setSolidColor(value);
+            saveBackgroundColor(value);
+          }} />
+          <code>{solidColor.toUpperCase()}</code>
+        </label>
+      )}
+
       {bgMode === 'theme' && (
       <>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
+        gridTemplateColumns: 'repeat(var(--settings-gallery-columns, 4), minmax(0, 1fr))',
         gap: '8px'
       }}>
         {gradientThemes.slice(0, showAllThemes ? gradientThemes.length : 8).map((theme) => {
@@ -393,10 +408,10 @@ const ThemesTab = ({
                 onThemeChange(theme.id);
               }}
               style={{
-                background: 'rgba(255, 255, 255, 0.05)',
+                background: 'var(--settings-hover, rgba(255, 255, 255, 0.05))',
                 border: isSelected
                   ? '2px solid #34C759'
-                  : '1px solid rgba(255, 255, 255, 0.1)',
+                  : '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                 borderRadius: '12px',
                 padding: '12px',
                 cursor: 'pointer',
@@ -426,7 +441,7 @@ const ThemesTab = ({
                 background: isWallpaperTheme ? '#1a1a1a' : theme.preview,
                 borderRadius: '8px',
                 marginBottom: '8px',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                 position: 'relative',
                 overflow: 'hidden',
                 ...(isWallpaperTheme && wallpaperUrl ? {
@@ -472,7 +487,7 @@ const ThemesTab = ({
               <div>
                 <h5 style={{
                   margin: '0 0 2px 0',
-                  color: '#e5e7eb',
+                  color: 'var(--settings-text, #e5e7eb)',
                   fontSize: 'var(--font-md)',
                   fontWeight: '600',
                   lineHeight: '1.2'
@@ -481,7 +496,7 @@ const ThemesTab = ({
                 </h5>
                 <p style={{
                   margin: '0',
-                  color: '#9ca3af',
+                  color: 'var(--settings-muted, #9ca3af)',
                   fontSize: 'var(--font-xs)',
                   lineHeight: '1.3'
                 }}>
@@ -522,11 +537,11 @@ const ThemesTab = ({
         <button
           onClick={() => setShowAllThemes(!showAllThemes)}
           style={{
-            background: 'rgba(255, 255, 255, 0.05)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
+            background: 'var(--settings-hover, rgba(255, 255, 255, 0.05))',
+            border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
             borderRadius: '20px',
             padding: '8px 24px',
-            color: '#e5e7eb',
+            color: 'var(--settings-text, #e5e7eb)',
             fontSize: 'var(--font-sm)',
             fontWeight: '600',
             cursor: 'pointer',
@@ -555,24 +570,24 @@ const ThemesTab = ({
             <div style={{ marginBottom: '20px' }}>
               <label style={{
                 display: 'block',
-                color: '#e5e7eb',
+                color: 'var(--settings-text, #e5e7eb)',
                 fontWeight: '500',
                 marginBottom: '12px',
                 fontSize: 'var(--font-base)'
               }}>
                 {t('ap.chooseWallpaper')}
               </label>
-              <div style={{ color: '#9ca3af', fontSize: 'var(--font-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
+              <div style={{ color: 'var(--settings-muted, #9ca3af)', fontSize: 'var(--font-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
                 {t('ap.featured')}
               </div>
               {renderWallpaperGrid(FEATURED_WALLPAPERS)}
-              <div style={{ color: '#9ca3af', fontSize: 'var(--font-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '16px 0 8px' }}>
+              <div style={{ color: 'var(--settings-muted, #9ca3af)', fontSize: 'var(--font-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '16px 0 8px' }}>
                 {t('ap.morePhotos')}
               </div>
               {renderWallpaperGrid(curatedWallpapers)}
               <div style={{
                 fontSize: 'var(--font-xs)',
-                color: 'rgba(255, 255, 255, 0.4)',
+                color: 'var(--settings-muted, rgba(255, 255, 255, 0.4))',
                 marginTop: '6px'
               }}>
                 {t('ap.clickToSet')}
@@ -583,7 +598,7 @@ const ThemesTab = ({
             <div style={{ marginBottom: '16px' }}>
               <label style={{
                 display: 'block',
-                color: '#e5e7eb',
+                color: 'var(--settings-text, #e5e7eb)',
                 fontWeight: '500',
                 marginBottom: '8px',
                 fontSize: 'var(--font-base)'
@@ -598,10 +613,10 @@ const ThemesTab = ({
                 style={{
                   width: '100%',
                   padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  background: 'var(--settings-hover, rgba(255, 255, 255, 0.05))',
+                  border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                   borderRadius: '10px',
-                  color: '#e5e7eb',
+                  color: 'var(--settings-text, #e5e7eb)',
                   fontSize: 'var(--font-base)',
                   outline: 'none',
                   transition: 'all 0.2s ease'
@@ -617,7 +632,7 @@ const ThemesTab = ({
               />
               <div style={{
                 fontSize: 'var(--font-xs)',
-                color: 'rgba(255, 255, 255, 0.4)',
+                color: 'var(--settings-muted, rgba(255, 255, 255, 0.4))',
                 marginTop: '6px'
               }}>
                 {t('ap.tryUrl', { example: 'source.unsplash.com/1920x1080/?nature' })}
@@ -631,12 +646,12 @@ const ThemesTab = ({
                 alignItems: 'center',
                 gap: '12px',
                 padding: '12px 16px',
-                background: 'rgba(255,255,255,0.03)',
+                background: 'var(--settings-surface, rgba(255,255,255,0.03))',
                 borderRadius: '12px',
                 cursor: 'pointer',
-                border: '1px solid rgba(255,255,255,0.04)',
+                border: '1px solid var(--settings-line, rgba(255,255,255,0.04))',
                 transition: 'all 0.2s',
-                color: '#e5e7eb'
+                color: 'var(--settings-text, #e5e7eb)'
               }}
                 onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(52, 199, 89, 0.4)'}
                 onMouseLeave={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'}
@@ -668,10 +683,10 @@ const ThemesTab = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '11px 14px',
-                  background: 'rgba(255, 255, 255, 0.04)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  background: 'var(--settings-surface, rgba(255, 255, 255, 0.04))',
+                  border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                   borderRadius: '10px',
-                  color: '#e5e7eb',
+                  color: 'var(--settings-text, #e5e7eb)',
                   fontSize: 'var(--font-base)',
                   fontWeight: '500',
                   cursor: 'pointer',
@@ -682,12 +697,12 @@ const ThemesTab = ({
                   🔍 {t('ap.searchUnsplash')}
                   {unsplashApiKey
                     ? <span style={{ color: '#34C759', fontSize: 'var(--font-xs)', marginLeft: 8 }}>{t('ap.connected')}</span>
-                    : <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 'var(--font-xs)', marginLeft: 8 }}>{t('ap.connectToEnable')}</span>}
+                    : <span style={{ color: 'var(--settings-muted, rgba(255,255,255,0.4))', fontSize: 'var(--font-xs)', marginLeft: 8 }}>{t('ap.connectToEnable')}</span>}
                 </span>
                 <span style={{
                   transform: showUnsplash ? 'rotate(180deg)' : 'rotate(0deg)',
                   transition: 'transform 0.2s ease',
-                  color: 'rgba(255,255,255,0.5)',
+                  color: 'var(--settings-muted, rgba(255,255,255,0.5))',
                   fontSize: 'var(--font-sm)'
                 }}>▾</span>
               </button>
@@ -702,10 +717,10 @@ const ThemesTab = ({
                     style={{
                       width: '100%',
                       padding: '12px 14px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      background: 'var(--settings-hover, rgba(255, 255, 255, 0.05))',
+                      border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                       borderRadius: '10px',
-                      color: '#e5e7eb',
+                      color: 'var(--settings-text, #e5e7eb)',
                       fontSize: 'var(--font-base)',
                       outline: 'none',
                       transition: 'all 0.2s ease'
@@ -721,7 +736,7 @@ const ThemesTab = ({
                   />
                   <div style={{
                     fontSize: 'var(--font-xs)',
-                    color: 'rgba(255, 255, 255, 0.4)',
+                    color: 'var(--settings-muted, rgba(255, 255, 255, 0.4))',
                     marginTop: '6px'
                   }}>
                     {(() => {
@@ -742,7 +757,7 @@ const ThemesTab = ({
               <div style={{ marginBottom: '20px' }}>
                 <label style={{
                   display: 'block',
-                  color: '#e5e7eb',
+                  color: 'var(--settings-text, #e5e7eb)',
                   fontWeight: '500',
                   marginBottom: '12px',
                   fontSize: 'var(--font-base)'
@@ -763,10 +778,10 @@ const ThemesTab = ({
                     style={{
                       flex: 1,
                       padding: '12px 14px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      background: 'var(--settings-hover, rgba(255, 255, 255, 0.05))',
+                      border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.1))',
                       borderRadius: '10px',
-                      color: '#e5e7eb',
+                      color: 'var(--settings-text, #e5e7eb)',
                       fontSize: 'var(--font-base)',
                       outline: 'none',
                       transition: 'all 0.2s ease'
@@ -829,7 +844,7 @@ const ThemesTab = ({
                 {unsplashResults.length > 0 && (
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gridTemplateColumns: 'repeat(var(--settings-gallery-columns, 4), minmax(0, 1fr))',
                     gap: '10px'
                   }}>
                     {unsplashResults.map(photo => (
@@ -907,7 +922,7 @@ const ThemesTab = ({
 
                 <div style={{
                   fontSize: 'var(--font-xs)',
-                  color: 'rgba(255, 255, 255, 0.4)',
+                  color: 'var(--settings-muted, rgba(255, 255, 255, 0.4))',
                   marginTop: '8px'
                 }}>
                   {t('ap.searchHelp')}
@@ -918,9 +933,9 @@ const ThemesTab = ({
             {/* Live preview paired with the opacity control */}
             <div style={{
               padding: '16px',
-              background: 'rgba(255, 255, 255, 0.03)',
+              background: 'var(--settings-surface, rgba(255, 255, 255, 0.03))',
               borderRadius: '12px',
-              border: '1px solid rgba(255, 255, 255, 0.08)'
+              border: '1px solid var(--settings-line, rgba(255, 255, 255, 0.08))'
             }}>
               <div style={{
                 display: 'flex',
@@ -928,7 +943,7 @@ const ThemesTab = ({
                 justifyContent: 'space-between',
                 marginBottom: '10px'
               }}>
-                <span style={{ fontSize: 'var(--font-sm)', color: 'rgba(255,255,255,0.6)', fontWeight: '500' }}>
+                <span style={{ fontSize: 'var(--font-sm)', color: 'var(--settings-muted, rgba(255,255,255,0.6))', fontWeight: '500' }}>
                   {t('ap.preview')}
                 </span>
                 <span style={{ fontSize: 'var(--font-sm)', color: '#34C759', fontWeight: '600' }}>
@@ -969,7 +984,7 @@ const ThemesTab = ({
 
               <label style={{
                 display: 'block',
-                color: '#9ca3af',
+                color: 'var(--settings-muted, #9ca3af)',
                 fontSize: 'var(--font-sm)',
                 fontWeight: '500',
                 marginBottom: '8px'
@@ -995,7 +1010,7 @@ const ThemesTab = ({
               />
               <div style={{
                 fontSize: 'var(--font-xs)',
-                color: 'rgba(255, 255, 255, 0.4)',
+                color: 'var(--settings-muted, rgba(255, 255, 255, 0.4))',
                 marginTop: '6px'
               }}>
                 {t('ap.opacityHint')}
@@ -1009,7 +1024,7 @@ const ThemesTab = ({
       <div style={{ marginTop: '32px' }}>
         <h5 style={{
           margin: '0 0 16px 0',
-          color: '#e5e7eb',
+          color: 'var(--settings-text, #e5e7eb)',
           fontSize: 'var(--font-lg)',
           fontWeight: '600'
         }}>
@@ -1027,7 +1042,7 @@ const ThemesTab = ({
 
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
           gap: '20px',
           alignItems: 'start'
         }}>
@@ -1035,7 +1050,7 @@ const ThemesTab = ({
             <label style={{
               display: 'block',
               marginBottom: '8px',
-              color: '#9ca3af',
+              color: 'var(--settings-muted, #9ca3af)',
               fontSize: 'var(--font-base)',
               fontWeight: '500'
             }}>
@@ -1051,7 +1066,7 @@ const ThemesTab = ({
             <label style={{
               display: 'block',
               marginBottom: '8px',
-              color: '#9ca3af',
+              color: 'var(--settings-muted, #9ca3af)',
               fontSize: 'var(--font-base)',
               fontWeight: '500'
             }}>

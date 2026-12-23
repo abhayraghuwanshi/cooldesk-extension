@@ -17,7 +17,7 @@ export function localServerList(list) {
     seen.add(s.port);
     const dir = s.cwd || s.projectRoot || '';
     const folder = (s.projectRoot || s.cwd || '').split(/[/\\]/).filter(Boolean).pop();
-    return [{ port: s.port, pid: s.pid, dir, label: s.declaredLabel || folder || s.process || `Port ${s.port}` }];
+    return [{ port: s.port, pid: s.pid, dir, startedAt: s.startedAt, label: s.declaredLabel || folder || s.process || `Port ${s.port}` }];
   });
 }
 

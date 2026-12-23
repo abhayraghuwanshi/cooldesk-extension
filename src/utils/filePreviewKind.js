@@ -22,17 +22,30 @@ const PREVIEW_CODE_LANGUAGES = {
   nsh: 'markup', nsi: 'markup',
 };
 
-const PREVIEW_VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'mkv', 'avi', 'm4v', 'ogv']);
+/** Video files: what the webview plays itself, and what the app's ffmpeg can
+ * open for it (src-tauri/src/video_compat.rs, scripts/build-ffmpeg.sh).
+ * Not .ts: that's TypeScript far more often than video. */
+export const VIDEO_EXTS = new Set([
+  'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'divx', 'ogv', 'wmv', 'asf', 'flv', 'f4v',
+  'mpg', 'mpeg', 'vob', 'mts', 'm2ts', '3gp', '3g2', 'dv',
+]);
+
+/** Whether a file name looks like a video. */
+export const isVideoName = name => VIDEO_EXTS.has((name.split('.').pop() || '').toLowerCase());
 const PREVIEW_PDF_EXTS = new Set(['pdf']);
 
 /** `{ path, previewKind, language? }` for PreviewPane, or null if this path's
  * extension has no renderer. */
 export function getPreviewItem(path) {
   if (!path) return null;
-  const ext = (path.split('.').pop() || '').toLowerCase();
+  const name = (path.split(/[/\\]/).pop() || '').toLowerCase();
+  if (/^(dockerfile|containerfile)(\..+)?$|\.(dockerfile|containerfile)$/.test(name)) {
+    return { path, previewKind: 'code', language: 'docker' };
+  }
+  const ext = name.split('.').pop();
   if (PREVIEW_IMAGE_EXTS.has(ext)) return { path, previewKind: 'image' };
   if (PREVIEW_CODE_LANGUAGES[ext]) return { path, previewKind: 'code', language: PREVIEW_CODE_LANGUAGES[ext] };
-  if (PREVIEW_VIDEO_EXTS.has(ext)) return { path, previewKind: 'video' };
+  if (VIDEO_EXTS.has(ext)) return { path, previewKind: 'video' };
   if (PREVIEW_PDF_EXTS.has(ext)) return { path, previewKind: 'pdf' };
   return null;
 }

@@ -1,9 +1,10 @@
+import { AppMark } from '../../shared/components/AppMark';
 import { faCheck, faChevronLeft, faCopy, faXmark, faCode, faChevronDown, faChevronRight, faClipboard, faEye, faEyeSlash, faFile, faFileLines, faImage, faLink, faPalette, faPause, faPlay, faThumbtack, faTrashCan, faBoxArchive } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { workspaceActivityService } from '../../services/workspaceActivityService';
-import { IS_TAURI, startNativeDrag } from '../../utils/nativeDrag.js';
+import { IS_TAURI } from '../../utils/nativeDrag.js';
 import { clipFileUrl, fullClipText, useClipboardHistory, useClipboardStatus } from './useClipboardHistory';
 import './clipboard.css';
 import { t, useT } from '../../shared/i18n';
@@ -210,8 +211,16 @@ function useClipActions(clip, history) {
   };
 
   const onDragStart = (e) => {
-    if (clip.kind === 'image' && clip.path) return startNativeDrag(e, clip.path);
-    if (clip.kind === 'files' && clip.files?.length) return startNativeDrag(e, clip.files);
+    // File-backed clips use an in-app payload so the Files pane can copy them
+    // into a destination. Text and links keep their normal clipboard drag.
+    const filePaths = clip.kind === 'image' && clip.path ? [clip.path]
+      : clip.kind === 'files' && clip.files?.length ? clip.files : null;
+    if (filePaths) {
+      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.setData('application/x-cooldesk-clipboard-paths', JSON.stringify(filePaths));
+      e.dataTransfer.setData('text/plain', filePaths.join('\n'));
+      return;
+    }
     const text = (clip.long && fullText.current) || clip.text || '';
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData('text/plain', text);
@@ -458,12 +467,13 @@ function useLinkDropOnWorkspaces(onToast) {
   }, [onToast]);
 }
 
-export function ClipboardSection() {
+export function ClipboardSection({ showEnable = false, expanded = false, onClose }) {
   useT();
-  const { status, setPaused } = useClipboardStatus();
+  const { status, setEnabled, setPaused } = useClipboardStatus();
   const enabled = !!status?.enabled;
   const history = useClipboardHistory({ active: enabled });
-  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [savedCollapsed, setCollapsed] = useState(readCollapsed);
+  const collapsed = !expanded && savedCollapsed;
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState('');
   const [category, setCategory] = useState(null); // null = all
@@ -524,13 +534,41 @@ export function ClipboardSection() {
   }, [ordered, activeCategory, showAll, filter, peek]);
   const shownTotal = activeCategory ? counts[activeCategory] : ordered.length;
 
-  if (!IS_TAURI || !enabled) return null;
+  const closeButton = onClose && <IconBtn icon={faXmark} label="Close Clipboard" onClick={onClose} />;
+  const panelTitle = (
+    <h3 className="cb-title cb-sidebar-title">
+      <AppMark kind="clipboard" size={18} />
+      <span>{t('cb.title')}</span>
+      {enabled && history.items.length > 0 && <span className="cb-sidebar-count">{history.items.length}</span>}
+    </h3>
+  );
+
+  if (!IS_TAURI) return null;
+  if (!enabled) {
+    if (!showEnable || !status) return null;
+    return (
+      <section className="home-stack-clipboard cb-section">
+        <div className="cb-header">
+          {expanded ? panelTitle : <h3 className="cb-title">Clipboard</h3>}
+          <button type="button" className="bp-btn"
+            onClick={() => setEnabled(true).catch(error => {
+              console.error('[Clipboard] Enable failed:', error);
+              setToast('Clipboard history could not be enabled.');
+            })}>
+            Enable history
+          </button>
+          {closeButton}
+        </div>
+        {toast && <p role="alert">{toast}</p>}
+      </section>
+    );
+  }
 
   return (
     <section className="home-stack-clipboard cb-section">
       <div className="cb-header">
         {/* Not a <button>: the title is an <h3>, which can't sit inside one. */}
-        <div
+        {expanded ? panelTitle : <div
           className="cb-header-toggle"
           role="button"
           tabIndex={0}
@@ -542,7 +580,7 @@ export function ClipboardSection() {
             {t('cb.title')}{history.items.length ? ` (${history.items.length})` : ''}
             <FontAwesomeIcon icon={collapsed ? faChevronRight : faChevronDown} className="cb-chevron" />
           </SectionHeader>
-        </div>
+        </div>}
         <div className="cb-header-actions">
           {status.paused && <span className="cb-paused-label">{t('cb.paused')}</span>}
           <IconBtn
@@ -551,6 +589,7 @@ export function ClipboardSection() {
             active={status.paused}
             onClick={() => setPaused(!status.paused).catch(() => { })}
           />
+          {closeButton}
         </div>
       </div>
 

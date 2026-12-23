@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/ffmpeg"],
+    "resources": {
+      "binaries/README-ffmpeg.md": "licenses/ffmpeg/README.md",
+      "binaries/COPYING.LGPLv2.1": "licenses/ffmpeg/COPYING.LGPLv2.1",
+      "binaries/COPYING.dav1d": "licenses/ffmpeg/COPYING.dav1d"
+    }
+  }
+}

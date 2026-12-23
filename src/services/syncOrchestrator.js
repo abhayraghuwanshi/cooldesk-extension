@@ -1275,9 +1275,11 @@ class SyncOrchestrator {
                 const combinedUrls = [...(existing.urls || []), ...(ws.urls || [])];
                 const dedupedUrls = dedupeUrls(combinedUrls);
 
-                // Use metadata from the newer one, but keep the older ID for consistency
+                // Use metadata from the newer one, but keep the older ID for consistency.
+                // Fields the other side doesn't carry (the sidecar keeps no
+                // sessions, keys or colour) are kept from the local copy.
                 const mergedWs = remoteTime > localTime
-                    ? { ...ws, id: existing.id, urls: dedupedUrls }
+                    ? { ...existing, ...ws, id: existing.id, urls: dedupedUrls }
                     : { ...existing, urls: dedupedUrls, updatedAt: Math.max(remoteTime, localTime) };
 
                 merged.set(key, mergedWs);

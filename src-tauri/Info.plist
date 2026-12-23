@@ -5,6 +5,8 @@
 	<!-- Menu-bar-only app (no Dock icon, no Cmd+Tab entry) so the spotlight
 	     overlay can render over other apps' fullscreen Spaces, matching how
 	     macOS Spotlight / Alfred / Raycast behave. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Share selected workspace links and project tools with other devices on your local network.</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

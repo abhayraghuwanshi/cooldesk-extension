@@ -15,6 +15,14 @@ import { browseApps, browseUrls, findOpenTab, isNaturalLanguageQuery, naturalLan
 import { searchWindowsSettings } from '../../data/windowsSettings';
 import { searchWindowsTools } from '../../data/windowsTools';
 import { enrichRunningAppsWithIcons, getFaviconUrl, getGroupDomainFromUrl } from '../../utils/helpers';
+
+// The chosen search engine's own icon for "Search …" rows (YouTube's red
+// play button, Google's G…), not a generic glyph. 'Default' hands the query
+// to the browser's own engine, which we can't name, so it keeps the glyph.
+const engineFavicon = () => {
+    const engine = engineFor(getEngineKey());
+    return engine.url ? getFaviconUrl(engine.url, 32, null, true) : null;
+};
 import { getPreviewItem } from '../../utils/filePreviewKind';
 import { useIsSidebarWidth } from '../../shared/hooks/useIsSidebarWidth';
 import { usePendingRemoval } from '../../shared/hooks/usePendingRemoval';
@@ -60,7 +68,19 @@ import { HelpPanel } from './parts/HelpPanel';
 import { orderedTodos } from './parts/todoOrder';
 import { ACTIVE_SPACE_ID } from '../../shared/activeSpace';
 import { shellLabel } from './parts/shellLabel';
+import { openSettingsSection } from '../settings/settingsNav';
+import { useHomeSections, visibleHomeSections } from './homeSections';
+import { IS_SPOTLIGHT_APP, useFinderViewEnabled } from '../spotlight-finder/finderSetting';
+import { FinderSidebar } from '../spotlight-finder/FinderSidebar';
+import { FinderWorkspace } from '../spotlight-finder/FinderWorkspace';
+import { FinderServers } from '../spotlight-finder/FinderServers';
+import { FinderClipboard } from '../spotlight-finder/FinderClipboard';
+import { FinderRecent } from '../spotlight-finder/FinderRecent';
+import { FinderSettings } from '../spotlight-finder/FinderSettings';
+import { createSampleWorkspace, placeSection, useLocalServers, useUserPlaces, wsDot, wsSection } from '../spotlight-finder/finderData';
+import { FinderFolder } from '../spotlight-finder/FinderFolder';
 import './GlobalSpotlight.css';
+import '../spotlight-finder/finder.css';
 
 
 // ==========================================
@@ -402,7 +422,9 @@ export function GlobalSpotlight({
     onExitEditMode = null,
 } = {}) {
     const isEmbedded = variant === 'embedded';
-    const sections = { context: true, pins: true, workspaces: true, footer: true, ...(sectionsProp || {}) };
+    // The spotlight window also follows Settings → Sidebar & Dock → Spotlight.
+    const home = visibleHomeSections(useHomeSections());
+    const sections = { context: true, pins: true, workspaces: true, footer: true, tools: true, hints: true, ...(isEmbedded ? null : home), ...(sectionsProp || {}) };
     const [query, setQuery] = useState('');
     // /u /a /f, once typed with a space, become a pill (like /agent) instead of
     // staying in the text. Everything that searches or asks "is the user
@@ -419,6 +441,7 @@ export function GlobalSpotlight({
     const [selectedIndex, setSelectedIndex] = useState(-1);
     const [selectedPinIndex, setSelectedPinIndex] = useState(-1);
     const [pinnedItems, setPinnedItems] = useState([]);
+    const visiblePins = sections.pins ? pinnedItems : [];
     const [loading, setLoading] = useState(false);
     const [deepSearch, setDeepSearch] = useState(false);
     const [showAllResults, setShowAllResults] = useState(false);
@@ -533,7 +556,7 @@ export function GlobalSpotlight({
     // /new-workspace's guided create wizard — see useNewWorkspaceMode.js.
     const newWorkspace = useNewWorkspaceMode({
         aiCli, showFeedback, buildScaffoldPlan, setWsScaffoldPlan, runCreateWorkspace,
-        setCommandMode, setQuery, setExpandedWorkspaceId, setWorkspaces, openCreatedWorkspace,
+        setCommandMode, setQuery, setExpandedWorkspaceId, workspaces, setWorkspaces, openCreatedWorkspace,
     });
 
     // Typing an existing workspace's own name (e.g. "/cool-verse") opens it
@@ -848,9 +871,11 @@ export function GlobalSpotlight({
     }, []);
     // A command always gets a shell of its own, so it never lands on top of
     // something already running; no command reopens the last shell used.
-    const newShell = useCallback((command) => {
+    // `cwd` (optional): the folder the shell starts in — a project command
+    // from the Finder view runs in its project, not the home folder.
+    const newShell = useCallback((command, cwd) => {
         const id = `spotlight-sh-${++shellSeqRef.current}`;
-        setShells(prev => [...prev, { id, command: (command || '').trim() || null, title: null, exited: null, input: null }]);
+        setShells(prev => [...prev, { id, command: (command || '').trim() || null, cwd: cwd || null, title: null, exited: null, input: null }]);
         setActiveShellId(id);
         openShellMode();
     }, [openShellMode]);
@@ -926,7 +951,7 @@ export function GlobalSpotlight({
     // the mode instead of requiring them to type the workspace's name first.
     useEffect(() => {
         if (!editTarget) return;
-        editWorkspace.enter(editTarget);
+        editWorkspace.enter(editTarget, { focus: editTarget.focus });
         setPanelOpen(true);
         inputRef.current?.focus();
     }, [editTarget]);
@@ -1145,11 +1170,12 @@ export function GlobalSpotlight({
     useEffect(() => {
         if (!isHostSyncEnabled()) return;
         const checkConnection = () => setWsConnected(syncWebSocket.isConnected());
+        // Read once, then let the connect/disconnect events carry it. (The 2s
+        // poll these events already cover was pure overhead.)
         checkConnection();
-        const poll = setInterval(checkConnection, 2000);
         const unsubConnect = syncWebSocket.on('connected', () => setWsConnected(true));
         const unsubDisconnect = syncWebSocket.on('disconnected', () => setWsConnected(false));
-        return () => { clearInterval(poll); unsubConnect?.(); unsubDisconnect?.(); };
+        return () => { unsubConnect?.(); unsubDisconnect?.(); };
     }, []);
 
     // Load Recommendations - Shows frequently used apps and active tabs when Spotlight opens
@@ -1423,7 +1449,6 @@ export function GlobalSpotlight({
 
     // Load Pinned Items
     const loadPinnedItems = async () => {
-        if (!sections.pins) return; // section hidden — keep nav math consistent
         try {
             const data = await storageGet(['spotlight_pins']);
             setPinnedItems(data.spotlight_pins || []);
@@ -1434,7 +1459,7 @@ export function GlobalSpotlight({
 
     // Load Workspaces from own DB
     const loadWorkspaces = useCallback(async () => {
-        if (!sections.workspaces) return; // section hidden — keep nav math consistent
+        if (sectionsProp?.workspaces === false) return; // this surface never shows them
         try {
             const { listWorkspaces } = await import('../../db/index.js');
             const res = await listWorkspaces();
@@ -1606,7 +1631,7 @@ export function GlobalSpotlight({
             }
         }
 
-        // Detect /new-workspace — a guided form (name → folders → confirm)
+        // Detect /new-workspace — one form (name, suggested items, Create)
         // instead of a bang command with syntax to remember. See
         // useNewWorkspaceMode.js.
         if (trimmedQuery === '/new-workspace' || trimmedQuery.startsWith('/new-workspace ') ||
@@ -2105,6 +2130,7 @@ export function GlobalSpotlight({
                             : `Search ${engineFor(getEngineKey()).label} in your browser`,
                         type: 'websearch-suggest',
                         query: searchTerm,
+                        favicon: engineFavicon(),
                     });
                     searchResults.unshift(...fallbackRows);
                 }
@@ -2217,6 +2243,7 @@ export function GlobalSpotlight({
                 description: `Search ${engineFor(getEngineKey()).key === 'default' ? 'the web' : engineFor(getEngineKey()).label}`,
                 type: 'websearch-suggest',
                 query: w.text,
+                favicon: engineFavicon(),
             }))
             .filter(r => !results.some(x => x.type === 'websearch-suggest' && x.query?.toLowerCase() === r.query.toLowerCase()));
     }, [webSuggestions, query, results]);
@@ -2332,13 +2359,13 @@ export function GlobalSpotlight({
         visibleList.push(...shellItems);
         const shellsBlockLen = shellItems.length;
         return { apps, tabs, visibleApps, visibleTabs, shellItems, visibleList, appsBlockLen, tabsBlockLen, shellsBlockLen };
-    }, [contextItems, showAllApps, showAllTabs, shells]);
+    }, [contextItems, showAllApps, showAllTabs, shells, sections.context]);
 
     // Active workspace entries (urls then apps) with their live tab/app
     // lookups, shared by the render and the keyboard handler so Enter opens
     // exactly what is highlighted.
     const wsNavItems = useMemo(() => {
-        if (!expandedWorkspaceId) return [];
+        if (!expandedWorkspaceId || !sections.workspaces) return []; // hidden: nothing to walk
         const ws = workspaces.find(w => w.id === expandedWorkspaceId);
         if (!ws) return [];
         const getHostname = (url) => { try { return new URL(url).hostname; } catch { return null; } };
@@ -2362,7 +2389,7 @@ export function GlobalSpotlight({
                 : null,
         }));
         return [...urls, ...apps];
-    }, [workspaces, expandedWorkspaceId, contextItems]);
+    }, [workspaces, expandedWorkspaceId, contextItems, sections.workspaces]);
 
     // /edit-workspace's existing items (urls, apps, todos, then notes) — its
     // own list rather than wsNavItems above, since editWorkspace.workspace
@@ -2420,8 +2447,62 @@ export function GlobalSpotlight({
         }
     }, []);
 
+    // ── Finder view (Settings › Spotlight › "Finder view") ──────────────
+    // The overlay window only: a sidebar of places beside the usual search.
+    // 'recent' shows the regular idle view; a workspace, Servers or Clipboard
+    // shows its own screen while the search box is empty and no /mode is on.
+    // Shell and Notes are the existing /shell and /notes modes.
+    const finderEnabled = useFinderViewEnabled();
+    const finderOn = finderEnabled && !isEmbedded && isDesktopApp;
+    const [finderSection, setFinderSection] = useState('recent');
+    const finderServers = useLocalServers(finderOn && (finderSection === 'servers' || finderSection.startsWith('ws:')));
+    const finderSidebarActive = commandMode === 'shell' ? 'shell'
+        : (commandMode === 'edit-workspace' && editWorkspace.focus) ? 'notes'
+        : (finderSection === 'shell' || finderSection === 'notes') ? 'recent'
+        : finderSection;
+    const finderWorkspaceIndex = finderSection.startsWith('ws:')
+        ? workspaces.findIndex(w => wsSection(w.id) === finderSection) : -1;
+    const finderWorkspace = finderWorkspaceIndex >= 0 ? workspaces[finderWorkspaceIndex] : null;
+    const finderPlaces = useUserPlaces(finderOn);
+    const finderPlace = finderSection.startsWith('place:')
+        ? finderPlaces.find(p => placeSection(p.path) === finderSection) || null : null;
+    const finderScreenOpen = finderOn && !commandMode && !query.trim()
+        && (finderSection === 'recent' || finderSection === 'pinned' || finderSection === 'servers' || finderSection === 'clipboard' || finderSection === 'settings' || !!finderWorkspace || !!finderPlace);
+    const selectFinderSection = useCallback((id) => {
+        if (id === 'shell') { setFinderSection('shell'); enterShellMode(''); return; }
+        if (id === 'notes') { setFinderSection('notes'); openFocusedList('notes', ''); return; }
+        setFinderSection(id);
+        if (commandMode) setCommandMode(null);
+        setQuery('');
+        setSelectedIndex(-1);
+        setSelectedPinIndex(-1);
+    }, [commandMode, enterShellMode, openFocusedList]);
+    const finderOpenUrl = useCallback((url) => {
+        if (window.electronAPI?.openExternal) window.electronAPI.openExternal(url);
+        else window.open(url, '_blank', 'noopener');
+    }, []);
+    const finderOpenProject = useCallback((p) => {
+        openExistingWorkspaceItem(p.editor || p.folder);
+    }, [openExistingWorkspaceItem]);
+    const finderRunCommand = useCallback((c) => {
+        setFinderSection('shell');
+        newShell(c.run, c.cwd);
+    }, [newShell]);
+    const finderOpenServer = useCallback((s) => finderOpenUrl(`http://localhost:${s.port}`), [finderOpenUrl]);
+    const finderReveal = useCallback((path) => { window.electronAPI?.openFolder?.(path); }, []);
+
     // Handle Keyboard Navigation
     const handleKeyDown = (e) => {
+        // A Finder screen covers the idle list: the arrows and Enter must not
+        // walk or open that hidden list. ↓ / Tab step into the screen's rows
+        // (Enter there picks the row you're on); typing still searches.
+        if (finderScreenOpen && ['ArrowDown', 'ArrowUp', 'Tab', 'Enter'].includes(e.key)) {
+            e.preventDefault();
+            if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
+                containerRef.current?.querySelector('.fv-screen .fv-row')?.focus();
+            }
+            return;
+        }
         // /help: Esc leaves; anything typed leaves help for it (see the
         // detection effect), so other keys need nothing here.
         if (commandMode === 'help' && !query) {
@@ -2499,10 +2580,10 @@ export function GlobalSpotlight({
         // Visual order (idle): Apps → Tabs → Pinned → Workspace items.
         // While searching: only Results (the expandable folder tree).
         const totalContext = isSearching ? 0 : contextGroups.visibleList.length;
-        const totalPins = isSearching ? 0 : pinnedItems.length;
+        const totalPins = isSearching ? 0 : visiblePins.length;
         // Empty workspace (or "None") still gets one slot — the selector itself —
         // so the section stays reachable and ←/→ can switch workspaces from it.
-        const wsSelectorOnly = !isSearching && wsNavItems.length === 0 && workspaces.length > 0;
+        const wsSelectorOnly = sections.workspaces && !isSearching && wsNavItems.length === 0 && workspaces.length > 0;
         const totalWs = isSearching ? 0 : (wsSelectorOnly ? 1 : wsNavItems.length);
         // "+N more results" is a real navigable row (mirrors the expand-apps/
         // expand-tabs chips above) — without it, arrow-key nav dead-ends at
@@ -2520,12 +2601,12 @@ export function GlobalSpotlight({
         // selectedIndex indexes flatRows while searching.
         let currentIndex = -1;
         if (!isSearching && selectedPinIndex >= 0) {
-            if (selectedPinIndex < pinnedItems.length) {
+            if (selectedPinIndex < visiblePins.length) {
                 currentIndex = totalContext + selectedPinIndex;
-            } else if (selectedPinIndex < pinnedItems.length + totalContext) {
-                currentIndex = selectedPinIndex - pinnedItems.length;
+            } else if (selectedPinIndex < visiblePins.length + totalContext) {
+                currentIndex = selectedPinIndex - visiblePins.length;
             } else {
-                currentIndex = totalContext + totalPins + (selectedPinIndex - pinnedItems.length - totalContext);
+                currentIndex = totalContext + totalPins + (selectedPinIndex - visiblePins.length - totalContext);
             }
         } else if (isSearching && selectedIndex >= 0) {
             currentIndex = selectedIndex;
@@ -2537,11 +2618,11 @@ export function GlobalSpotlight({
             const i = ((idx % totalItems) + totalItems) % totalItems;
             if (!isSearching) {
                 if (i < totalContext) {
-                    setSelectedPinIndex(pinnedItems.length + i);
+                    setSelectedPinIndex(visiblePins.length + i);
                 } else if (i < totalContext + totalPins) {
                     setSelectedPinIndex(i - totalContext);
                 } else {
-                    setSelectedPinIndex(pinnedItems.length + totalContext + (i - totalContext - totalPins));
+                    setSelectedPinIndex(visiblePins.length + totalContext + (i - totalContext - totalPins));
                 }
                 setSelectedIndex(-1);
                 return;
@@ -2603,7 +2684,7 @@ export function GlobalSpotlight({
         // ←/→ in idle mode → switch the active workspace (the selector), when
         // in the workspace section or before any selection. Safe to hijack:
         // the input is empty, so there is no text caret to move.
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isSearching && workspaces.length > 1) {
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && sections.workspaces && !isSearching && workspaces.length > 1) {
             const inWsSection = currentIndex >= totalContext + totalPins && currentIndex < totalItems;
             if (inWsSection || currentIndex === -1) {
                 e.preventDefault();
@@ -2613,7 +2694,7 @@ export function GlobalSpotlight({
                     : (cur + (e.key === 'ArrowRight' ? 1 : -1) + workspaces.length) % workspaces.length;
                 setExpandedWorkspaceId(workspaces[next].id);
                 // Land on the new workspace's first entry so ↑↓/Enter continue from there
-                if (inWsSection) setSelectedPinIndex(pinnedItems.length + totalContext);
+                if (inWsSection) setSelectedPinIndex(visiblePins.length + totalContext);
                 return;
             }
         }
@@ -2654,15 +2735,15 @@ export function GlobalSpotlight({
                     // revealed item. Collapsing re-selects the chip at its new position.
                     if (item?.type === 'expand-apps') {
                         setShowAllApps(v => !v);
-                        if (item.expanded) setSelectedPinIndex(pinnedItems.length + 4);
+                        if (item.expanded) setSelectedPinIndex(visiblePins.length + 4);
                     } else if (item?.type === 'expand-tabs') {
                         setShowAllTabs(v => !v);
-                        if (item.expanded) setSelectedPinIndex(pinnedItems.length + contextGroups.appsBlockLen + 8);
+                        if (item.expanded) setSelectedPinIndex(visiblePins.length + contextGroups.appsBlockLen + 8);
                     } else {
                         handleSelect(item);
                     }
                 } else if (currentIndex < totalContext + totalPins) {
-                    handleSelect(pinnedItems[currentIndex - totalContext]);
+                    handleSelect(visiblePins[currentIndex - totalContext]);
                 } else if (currentIndex < totalContext + totalPins + totalWs) {
                     if (wsSelectorOnly) {
                         // Slot is the selector itself — Enter toggles the picker menu
@@ -3374,11 +3455,12 @@ export function GlobalSpotlight({
     // When the active workspace has no entries, the workspace nav slot is the
     // selector itself — highlight the trigger so keyboard position stays visible.
     const wsSelectorSelected = !scopedQuery.trim() && !commandMode
-        && wsNavItems.length === 0 && workspaces.length > 0
-        && selectedPinIndex === pinnedItems.length + contextGroups.visibleList.length;
+        && sections.workspaces && wsNavItems.length === 0 && workspaces.length > 0
+        && selectedPinIndex === visiblePins.length + contextGroups.visibleList.length;
 
-    // Sidebar / docked-drawer width: no room for the embedded search UI
-    if (isEmbedded && isSidebarSize) {
+    // Hide idle header search at drawer widths. An explicit edit target
+    // opens the responsive inline editor in the Sidebar.
+    if (isEmbedded && isSidebarSize && !editTarget) {
         return null;
     }
 
@@ -3388,11 +3470,40 @@ export function GlobalSpotlight({
 
     return (
         <div className={isEmbedded ? 'spotlight-embedded' : 'spotlight-overlay'}>
-            <div className="spotlight-container" ref={containerRef}>
+            <div className={`spotlight-container${finderOn ? ' is-finder' : ''}`} ref={containerRef}>
+                {finderOn && (
+                    <FinderSidebar
+                        section={finderSidebarActive}
+                        workspaces={workspaces}
+                        places={finderPlaces}
+                        onSelect={selectFinderSection}
+                        onNewWorkspace={() => {
+                            newWorkspace.enter();
+                            setResults([]);
+                            setQuery('');
+                            requestAnimationFrame(() => inputRef.current?.focus());
+                        }}
+                        onCreateSample={async () => {
+                            try {
+                                const ws = await createSampleWorkspace();
+                                await loadWorkspaces();
+                                setFinderSection(wsSection(ws.id));
+                            } catch (e) {
+                                console.warn('[Finder] sample workspace failed', e);
+                                setFeedback({ type: 'error', message: 'Couldn’t create the sample workspace.' });
+                            }
+                        }}
+                    />
+                )}
+                <div className={finderOn ? 'fv-main' : 'spotlight-main'} style={finderOn ? undefined : { display: 'contents' }}>
                 {/* Search Header */}
                 <div className={`spotlight-search-box${voice.isListening ? ' listening' : ''}${addTarget ? ' add-mode' : ''}${commandMode === 'agent' ? ' agent-mode' : ''}`}>
                     {/* The agent pill below takes the prompt's place in that mode. */}
-                    {commandMode !== 'agent' && !(scopeKey && !commandMode) && <span className="spotlight-prompt">{'>'}</span>}
+                    {commandMode !== 'agent' && !(scopeKey && !commandMode) && (finderOn ? (
+                        <svg className="fv-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" />
+                        </svg>
+                    ) : <span className="spotlight-prompt">{'>'}</span>)}
                     {/* Add-mode chip — the search looks identical in both modes,
                         so the target workspace has to be visible or a click
                         files something instead of opening it with no warning. */}
@@ -3535,26 +3646,25 @@ export function GlobalSpotlight({
                         placeholder={commandMode === 'agent'
                             ? (aiCli.turns.length ? 'Ask a follow-up…' : 'Describe how to reorganise your workspaces…')
                             : commandMode === 'shell'
-                                ? 'Type a command and press Enter — or click into the shell'
+                                ? 'Type a command and press Enter'
                             : commandMode === 'help'
                                 ? 'Type a command to try it, or Esc to go back'
                             : commandMode === 'new-workspace'
                                 ? (newWorkspace.step === 'name'
                                     ? 'Name this workspace…'
-                                    : newWorkspace.step === 'folders'
-                                        ? 'Search for a folder, app, or link to add (Enter to skip)…'
-                                        : 'Press Enter to create…')
+                                    : 'Search for a folder, app, or link to add (Enter when done)…')
                                 : commandMode === 'edit-workspace' && editWorkspace.focus === 'todo'
                                     ? `New todo in ${editWorkspace.workspace?.name || 'Active'}…`
                                 : commandMode === 'edit-workspace' && editWorkspace.focus === 'notes'
                                     ? `New note in ${editWorkspace.workspace?.name || 'Active'}…`
                                 : commandMode === 'edit-workspace'
-                                    ? 'Search to add a link/folder, or /name, /todo, /notes…'
+                                    ? (placeholder || 'Search to add a link/folder, or /name, /todo, /notes…')
                                     : addTarget
                                         ? `Search to add to ${addTarget.name}…`
                                         : scopeKey
                                             ? `Search ${SEARCH_SCOPES[scopeKey].label.toLowerCase()}…`
-                                            : (placeholder || (isEmbedded ? 'Search or type / for commands...' : 'Almighty Search...'))}
+                                            : (placeholder || (isEmbedded ? 'Search or type / for commands...'
+                                                : finderOn ? 'Search apps, files, tabs and the web…' : 'Almighty Search...'))}
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={handleKeyDown}
@@ -3634,7 +3744,14 @@ export function GlobalSpotlight({
                             )}
                         </button>
                     )}
-                    {!isEmbedded && (!commandMode || query) && (
+                    {finderOn && !commandMode && (
+                        <span className="fv-search-hint" aria-hidden="true">
+                            {query.trim()
+                                ? <><kbd>↵</kbd>open</>
+                                : <><kbd>/</kbd>commands</>}
+                        </span>
+                    )}
+                    {!isEmbedded && (!commandMode || query) && (!finderOn || query) && (
                         <button
                             className="spotlight-close-btn"
                             onClick={handleCloseButton}
@@ -3646,6 +3763,43 @@ export function GlobalSpotlight({
                     )}
                 </div>
 
+                {/* Keep the global launcher in the same grammar as a new tab:
+                    search first, then a small set of explicit starting tools.
+                    These are shortcuts into the existing search/command modes,
+                    not a second command system. Gone once you type or pick a
+                    scope, so results sit right under the box. */}
+                {sections.tools && !isEmbedded && !commandMode && !finderOn && !scopeKey && !query && (
+                    <div className="spotlight-toolstrip" role="toolbar" aria-label="Open or run">
+                        <div className="spotlight-tool-group" role="group" aria-label="Browse">
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey(null); setQuery(''); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faGlobe} /><span>Everything</span>
+                            </button>
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey('a'); setQuery(''); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faDesktop} /><span>Apps</span>
+                            </button>
+                        </div>
+                        <div className="spotlight-tool-group" role="group" aria-label="Create">
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey(null); setQuery('/note'); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faNoteSticky} /><span>Note</span>
+                            </button>
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey(null); setQuery('/new-workspace'); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faPlus} /><span>Workspace</span>
+                            </button>
+                        </div>
+                        <div className="spotlight-tool-group" role="group" aria-label="Tools">
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey(null); setQuery('/shell'); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faTerminal} /><span>Shell</span>
+                            </button>
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey('f'); setQuery(''); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faFolder} /><span>Files</span>
+                            </button>
+                            <button type="button" className="spotlight-tool" onClick={() => { setScopeKey(null); setQuery('> '); requestAnimationFrame(() => inputRef.current?.focus()); }}>
+                                <FontAwesomeIcon icon={faTerminal} /><span>Run command</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {/* Command / voice feedback toast — floats under the pill when
                     the dropdown is closed, renders as a row inside it when open */}
                 {feedback && !bodyVisible && (
@@ -3655,8 +3809,86 @@ export function GlobalSpotlight({
                     </div>
                 )}
 
+                {bodyVisible && finderScreenOpen && (
+                    // Esc from inside a screen goes back to the search box
+                    // (Esc there then closes the spotlight as usual).
+                    <div
+                        className="fv-screen-host"
+                        onKeyDown={(e) => {
+                            if (e.key === 'Escape' && e.target !== inputRef.current) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                inputRef.current?.focus();
+                            }
+                        }}
+                    >
+                {feedback && (
+                    <div className={`spotlight-feedback ${feedback.type || 'info'}`}>
+                        <span className="spotlight-feedback-msg">{feedback.message}</span>
+                        <button className="spotlight-feedback-close" onClick={() => setFeedback(null)}>×</button>
+                    </div>
+                )}
+                {finderSection === 'servers' && (
+                    <FinderServers
+                        servers={finderServers.servers}
+                        error={finderServers.error}
+                        refresh={finderServers.refresh}
+                        onOpenServer={finderOpenServer}
+                    />
+                )}
+                {finderSection === 'pinned' && (
+                    <FinderRecent
+                        title="Pinned"
+                        pins={pinnedItems}
+                        onSelect={handleSelect}
+                        emptyText="Nothing pinned. Select a result and press ⌘P to pin it."
+                    />
+                )}
+                {finderSection === 'recent' && (
+                    <FinderRecent
+                        pins={pinnedItems}
+                        apps={contextGroups.apps}
+                        tabs={contextGroups.tabs}
+                        shells={contextGroups.shellItems}
+                        onSelect={handleSelect}
+                        onClose={handleContextClose}
+                        appDetail={getRunningAppContext}
+                    />
+                )}
+                {finderSection === 'clipboard' && <FinderClipboard />}
+                {finderSection === 'settings' && (
+                    <FinderSettings
+                        onOpenAllSettings={IS_SPOTLIGHT_APP ? undefined : () => { openSettingsSection('general').catch(() => { }); }}
+                    />
+                )}
+                {finderPlace && (
+                    <FinderFolder
+                        key={finderPlace.path}
+                        root={finderPlace.path}
+                        rootName={finderPlace.name}
+                        onOpenFile={(f) => handleSelect({ type: 'file', path: f.path })}
+                        onReveal={finderReveal}
+                    />
+                )}
+                {finderWorkspace && (
+                    <FinderWorkspace
+                        key={finderWorkspace.id}
+                        workspace={finderWorkspace}
+                        dot={wsDot(finderWorkspace, finderWorkspaceIndex)}
+                        servers={finderServers.servers}
+                        onOpenItem={(item) => (item.kind === 'url' ? finderOpenUrl(item.url) : openExistingWorkspaceItem(item))}
+                        onOpenProject={finderOpenProject}
+                        onRunCommand={finderRunCommand}
+                        onOpenServer={finderOpenServer}
+                        onReveal={finderReveal}
+                    />
+                )}
+                    </div>
+                )}
                 {bodyVisible && (
-                <div className="spotlight-body">
+                // Stays mounted under a Finder screen (only hidden) so running
+                // shells keep their processes.
+                <div className="spotlight-body" hidden={finderScreenOpen}>
                 {feedback && (
                     <div className={`spotlight-feedback ${feedback.type || 'info'}`}>
                         <span className="spotlight-feedback-msg">{feedback.message}</span>
@@ -3714,13 +3946,17 @@ export function GlobalSpotlight({
                     />
                 )}
 
-                {/* /new-workspace — a guided form (name → folders → confirm)
-                    instead of a bang command with syntax to remember. Folder
-                    picking reuses the exact click/Enter-to-attach interaction
+                {/* /new-workspace — one form: the input is the name, the panel
+                    suggests names and items (one tick each). Its "Search for
+                    more" reuses the exact click/Enter-to-attach interaction
                     /agent's context chips already use (see the flatRows block
                     below, shared with every other mode). */}
                 {commandMode === 'new-workspace' && (
-                    <NewWorkspacePanel newWorkspace={newWorkspace} />
+                    <NewWorkspacePanel
+                        newWorkspace={newWorkspace}
+                        query={query}
+                        focusInput={() => requestAnimationFrame(() => inputRef.current?.focus())}
+                    />
                 )}
 
                 {/* /edit-workspace — typing an existing workspace's own name
@@ -3772,7 +4008,7 @@ export function GlobalSpotlight({
                 {sections.context && !scopedQuery.trim() && !commandMode && (contextItems.length > 0 || contextGroups.shellItems.length > 0) && (() => {
                     // Grouped/sliced in contextGroups so keyboard nav walks the same visible list
                     const { apps, tabs, visibleApps, visibleTabs, shellItems } = contextGroups;
-                    let flatIndex = pinnedItems.length; // Start after pinned items
+                    let flatIndex = visiblePins.length; // Start after pinned items
 
                     console.log('[Spotlight] Rendering context - apps:', apps.length, 'tabs:', tabs.length);
 
@@ -3900,14 +4136,14 @@ export function GlobalSpotlight({
                 })()}
 
                 {/* Pinned Items Section */}
-                {sections.pins && !scopedQuery.trim() && !commandMode && pinnedItems.length > 0 && (
+                {sections.pins && !scopedQuery.trim() && !commandMode && visiblePins.length > 0 && (
                     <div className="spotlight-pins">
                         <div className="spotlight-pins-header">
                             <span className="spotlight-pins-title">Pinned</span>
                             <span className="spotlight-pins-hint">⌫ to remove</span>
                         </div>
                         <div className="spotlight-pins-grid">
-                            {pinnedItems.map((pin, i) => (
+                            {visiblePins.map((pin, i) => (
                                 <PinItem
                                     key={`pin-${i}`}
                                     pin={pin}
@@ -3977,12 +4213,12 @@ export function GlobalSpotlight({
                         {expandedWorkspaceId && (() => {
                             const ws = workspaces.find(w => w.id === expandedWorkspaceId);
                             if (!ws) return null;
-                            const wsSelBase = pinnedItems.length + contextGroups.visibleList.length;
+                            const wsSelBase = visiblePins.length + contextGroups.visibleList.length;
 
                             return (
                                 <div className="context-section" ref={wsEntriesRef}>
                                     {wsNavItems.length === 0 ? (
-                                        <div style={{ opacity: 0.4, fontSize: 11, padding: '6px 0', fontStyle: 'italic' }}>Nothing in this workspace yet — ←/→ to switch</div>
+                                        <div style={{ opacity: 0.65, fontSize: 12, padding: '6px 2px' }}>Nothing in this workspace yet — ←/→ to switch</div>
                                     ) : (
                                         <div className="context-row context-row--grid">
                                             {wsNavItems.map((entry, idx) => {
@@ -3994,7 +4230,7 @@ export function GlobalSpotlight({
                                                     return (
                                                         <div
                                                             key={`url-${idx}`}
-                                                            className={`context-item context-tab${openTab ? ' ws-item-live' : ''}${isSel ? ' pin-selected' : ''}`}
+                                                            className={`context-item context-tab${isSel ? ' pin-selected' : ''}`}
                                                             onClick={() => handleWorkspaceItemSelect(entry)}
                                                             onMouseEnter={() => { wsHoverSelectedRef.current = true; setSelectedPinIndex(wsSelBase + idx); }}
                                                             title={openTab ? `Open tab: ${openTab.title || u.url}` : (u.title || u.url)}
@@ -4019,7 +4255,7 @@ export function GlobalSpotlight({
                                                 return (
                                                     <div
                                                         key={`app-${idx}`}
-                                                        className={`context-item context-app${runningApp ? ' ws-item-live' : ''}${isSel ? ' pin-selected' : ''}`}
+                                                        className={`context-item context-app${isSel ? ' pin-selected' : ''}`}
                                                         onClick={() => handleWorkspaceItemSelect(entry)}
                                                         onMouseEnter={() => { wsHoverSelectedRef.current = true; setSelectedPinIndex(wsSelBase + idx); }}
                                                         title={runningApp ? `Running: ${app.name}` : (app.path || app.name)}
@@ -4127,16 +4363,14 @@ export function GlobalSpotlight({
                 {sections.footer && commandMode === 'new-workspace' && (
                     <div className="spotlight-footer">
                         <div className="shortcut-hint">
-                            <span className="shortcut-key">↵</span> {
-                                newWorkspace.step === 'name' ? 'Next'
-                                    : newWorkspace.step === 'folders' ? 'Add / Skip'
-                                        : 'Create'
-                            }
+                            {newWorkspace.step === 'name'
+                                ? <><span className="shortcut-key">⌘↵</span> Create</>
+                                : <><span className="shortcut-key">↵</span> Add / Done</>}
                         </div>
-                        {newWorkspace.step !== 'name' && (
-                            <div className="shortcut-hint"><span className="shortcut-key">⌫</span> Back</div>
-                        )}
-                        <div className="shortcut-hint"><span className="shortcut-key">Esc</span> Cancel</div>
+                        {newWorkspace.step === 'name'
+                            ? <div className="shortcut-hint"><span className="shortcut-key">/</span> Search for more</div>
+                            : <div className="shortcut-hint"><span className="shortcut-key">⌫</span> Back</div>}
+                        <div className="shortcut-hint"><span className="shortcut-key">Esc</span> {newWorkspace.step === 'name' ? 'Cancel' : 'Back'}</div>
                     </div>
                 )}
                 {sections.footer && commandMode === 'edit-workspace' && editWorkspace.focus && (
@@ -4158,7 +4392,7 @@ export function GlobalSpotlight({
                         <div className="shortcut-hint"><span className="shortcut-key">Esc</span> Close</div>
                     </div>
                 )}
-                {sections.footer && !commandMode && (
+                {sections.footer && !commandMode && (sections.hints || scopedQuery.trim()) && (
                 <div className="spotlight-footer">
                     <div className="shortcut-hint"><span className="shortcut-key">↵</span> Open</div>
                     <div className="shortcut-hint"><span className="shortcut-key">↑↓</span> Navigate</div>
@@ -4168,7 +4402,7 @@ export function GlobalSpotlight({
                     ) : (
                         <>
                             <div className="shortcut-hint"><span className="shortcut-key">⇥</span> Section</div>
-                            {workspaces.length > 1 && (
+                            {sections.workspaces && workspaces.length > 1 && (
                                 <div className="shortcut-hint"><span className="shortcut-key">→←</span> Workspace</div>
                             )}
                         </>
@@ -4179,6 +4413,7 @@ export function GlobalSpotlight({
                 )}
                 </div>
                 )}
+                </div>
             </div>
             <style>{`
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }

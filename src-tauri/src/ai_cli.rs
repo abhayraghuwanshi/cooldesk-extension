@@ -46,7 +46,7 @@ lazy_static::lazy_static! {
     /// environment variable every process inherits, which is why this only
     /// shows up on macOS/Linux ("works on Windows, not on Mac").
     #[cfg(not(target_os = "windows"))]
-    static ref ENRICHED_PATH: String = compute_enriched_path();
+    pub(crate) static ref ENRICHED_PATH: String = compute_enriched_path();
 }
 
 /// Ask `$SHELL -ilc` for its PATH and merge it in front of launchd's, so
@@ -258,6 +258,18 @@ fn resolve_bin(bin: &str) -> String {
 
     // Not found — hand the bare name to the OS and let it produce the error.
     bin.to_string()
+}
+
+/// The file `bin` resolves to on the app's PATH, if it does.
+pub(crate) fn locate(bin: &str) -> Option<String> {
+    let resolved = resolve_bin(bin);
+    (resolved != bin && std::path::Path::new(&resolved).is_file()).then_some(resolved)
+}
+
+/// True if `bin` resolves on the app's PATH.
+pub(crate) fn on_path(bin: &str) -> bool {
+    let resolved = resolve_bin(bin);
+    resolved != bin || std::path::Path::new(&resolved).is_file()
 }
 
 /// True if the named CLI can be found on PATH. Lets the UI list only the

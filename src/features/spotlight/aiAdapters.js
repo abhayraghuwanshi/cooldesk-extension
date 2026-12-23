@@ -13,6 +13,8 @@
  * instruction-following model can do regardless of which harness wraps it.
  */
 
+import { sidecarUrl } from '../../shared/config/sidecar.js';
+
 export const PROMPT_TOKEN = '{prompt}';
 
 /**
@@ -22,11 +24,11 @@ export const PROMPT_TOKEN = '{prompt}';
  * It's how the agent sees what the user actually uses instead of guessing —
  * the run itself has no access to the browser or the OS.
  */
-export const COOLDESK_MCP_URL = 'http://127.0.0.1:4545/mcp';
+export const COOLDESK_MCP_URL = sidecarUrl('mcp');
 
 /**
  * Whether the sidecar behind COOLDESK_MCP_URL is answering right now. It
- * restarts with the app (and on every rebuild in dev); a run started in that
+ * starts with the app (and on every rebuild in dev); a run started in that
  * gap gets no cooldesk tools, so its prompt must not promise them.
  */
 export async function cooldeskToolsReachable(timeoutMs = 1500) {

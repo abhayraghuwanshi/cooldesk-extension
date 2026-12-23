@@ -1,3 +1,6 @@
+import { SidebarToolPanel } from '../dock/SidebarToolPanel';
+import { createPortal } from 'react-dom';
+import { AppMark } from '../../shared/components/AppMark';
 import { faChevronDown, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useRef, useState } from 'react';
@@ -23,15 +26,18 @@ function readCollapsed() {
   try { return localStorage.getItem(COLLAPSED_KEY) !== 'false'; } catch { return true; }
 }
 
-export function ShellSection() {
+export function ShellSection({ workspaceTile = false, panelHost = null, open, onOpenChange }) {
   const t = useT();
-  const [collapsed, setCollapsedState] = useState(readCollapsed);
+  const [storedCollapsed, setCollapsedState] = useState(readCollapsed);
+  const collapsed = open === undefined ? storedCollapsed : !open;
   const [started, setStarted] = useState(() => !collapsed);
+  useEffect(() => { if (!collapsed) setStarted(true); }, [collapsed]);
   const [input, setInput] = useState(null);
   const sectionRef = useRef(null);
 
   const setCollapsed = (next) => {
-    setCollapsedState(next);
+    if (onOpenChange) onOpenChange(!next);
+    else setCollapsedState(next);
     if (!next) setStarted(true);
     try { localStorage.setItem(COLLAPSED_KEY, String(next)); } catch { /* ignore */ }
   };
@@ -49,6 +55,38 @@ export function ShellSection() {
 
   if (!IS_TAURI) return null;
 
+  const panel = (started || !collapsed) && (
+    <div className="cb-card bp-root sh-card" hidden={collapsed}>
+      <TerminalTab
+        variant="panel"
+        sidebarPanel={workspaceTile}
+        tabId="dock-shell"
+        input={input}
+        compact
+        active={!collapsed}
+        onHide={() => setCollapsed(true)}
+        onOpenUrl={(url) => workspaceActivityService.activate({ url })}
+      />
+    </div>
+  );
+
+  if (workspaceTile) {
+    return (
+      <>
+        <button ref={sectionRef} type="button" aria-expanded={!collapsed} title={t('dk.shell')}
+          onClick={() => setCollapsed(!collapsed)}>
+          <span className="compact-workspace-icon"><AppMark kind="shell" size={25} /></span>
+          <span className="compact-workspace-label">{t('dk.shell')}</span>
+        </button>
+        {panel && panelHost && createPortal(
+          <SidebarToolPanel label={t('dk.shell')} className="sidebar-shell-panel" hidden={collapsed}>
+            {panel}
+          </SidebarToolPanel>, panelHost,
+        )}
+      </>
+    );
+  }
+
   return (
     <section ref={sectionRef} className="home-stack-shell cb-section">
       <div className="cb-header">
@@ -61,24 +99,13 @@ export function ShellSection() {
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCollapsed(!collapsed); } }}
         >
           <h3 className="cb-title">
+            <AppMark kind="shell" size={22} />
             {t('dk.shell')}
             <FontAwesomeIcon icon={collapsed ? faChevronRight : faChevronDown} className="cb-chevron" />
           </h3>
         </div>
       </div>
-      {started && (
-        <div className="cb-card bp-root sh-card" hidden={collapsed}>
-          <TerminalTab
-            variant="panel"
-            tabId="dock-shell"
-            input={input}
-            compact
-            active={!collapsed}
-            onHide={() => setCollapsed(true)}
-            onOpenUrl={(url) => workspaceActivityService.activate({ url })}
-          />
-        </div>
-      )}
+      {panel}
     </section>
   );
 }

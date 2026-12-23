@@ -28,6 +28,7 @@
  */
 
 import { DB_CONFIG, getUnifiedDB } from '../db/index.js';
+import { recordRecentChange } from '../shared/recentChanges';
 import { storageGet, storageRemove, storageSet } from './extensionApi';
 
 const KNOWN_STORES = Object.values(DB_CONFIG.STORES);
@@ -155,7 +156,7 @@ function hasKey(row, keyPath) {
  * blanket try/catch this distinguishes "wrote 0 rows because the store is gone"
  * from "wrote 0 rows because every row failed" — the caller can surface it.
  */
-export async function restoreBackup(parsed, { replace = false } = {}) {
+export async function restoreBackup(parsed, { replace = false, sourceName, operation = 'import' } = {}) {
   const info = inspectBackup(parsed);
   const db = await getUnifiedDB();
   const liveStores = Array.from(db.objectStoreNames);
@@ -239,6 +240,18 @@ export async function restoreBackup(parsed, { replace = false } = {}) {
   }
 
   await restoreLocalStorage(parsed, report);
+  if (report.written || replace) {
+    recordRecentChange({
+      kind: 'import',
+      label: operation === 'restore' ? 'Restored backup' : 'Imported data',
+      detail: [
+        sourceName,
+        `${report.written} rows written`,
+        report.skipped > 0 && `${report.skipped} skipped`,
+        report.errors.length > 0 && `${report.errors.length} errors`,
+      ].filter(Boolean).join(' · '),
+    });
+  }
   return report;
 }
 

@@ -30,12 +30,21 @@ export function setSurfaceSize(surface, size) {
   return invoke('dock_set_size', { surface, size });
 }
 
+export function setDockPreferences(preferences) {
+  return invoke('dock_set_preferences', preferences);
+}
+
 /** On → off, off → on (and shown). */
 export function toggleSurface(surface, dockState) {
   return dockState?.[surface]?.enabled ? disableSurface(surface) : enableSurface(surface);
 }
 
 /** Show the full app; `from` (a surface) collapses back to its handle. */
-export function openFullApp(from) {
-  return invoke('dock_open_main', { from: from || null });
+export async function openFullApp(from) {
+  try {
+    await invoke('dock_open_main', { from: from || null });
+  } catch (error) {
+    window.alert(error?.message || String(error));
+    throw error;
+  }
 }

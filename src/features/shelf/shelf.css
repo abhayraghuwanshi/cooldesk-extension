@@ -198,6 +198,7 @@
   border-radius: 10px;
   overflow: hidden;
   background: var(--bv-panel);
+  --preview-gutter-bg: var(--bv-popover);
   border: 1px solid var(--bv-line);
 }
 

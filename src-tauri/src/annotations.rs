@@ -82,12 +82,10 @@ fn path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(FILE))
 }
 
-fn read(app: &tauri::AppHandle) -> Store {
-    path(app)
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// Err when it can't be read right now: writing then would lose every
+/// highlight. (Only showing them, an empty list will do: `unwrap_or_default`.)
+fn read(app: &tauri::AppHandle) -> Result<Store, String> {
+    Ok(crate::store_file::read_json(&path(app)?)?.or_empty())
 }
 
 fn write(app: &tauri::AppHandle, store: &Store) -> Result<(), String> {
@@ -110,7 +108,7 @@ fn modify<T>(app: &tauri::AppHandle, page_url: &str, f: impl FnOnce(&mut PageNot
     let key = normalize_url(page_url);
     let out = {
         let _guard = LOCK.lock().unwrap();
-        let mut store = read(app);
+        let mut store = read(app)?;
         let page = store.entry(key.clone()).or_default();
         if page.url.is_empty() {
             page.url = key.clone();
@@ -128,7 +126,7 @@ fn modify<T>(app: &tauri::AppHandle, page_url: &str, f: impl FnOnce(&mut PageNot
 
 pub fn list_for(app: &tauri::AppHandle, page_url: &str) -> Vec<Highlight> {
     let _guard = LOCK.lock().unwrap();
-    read(app).remove(&normalize_url(page_url)).map(|p| p.items).unwrap_or_default()
+    read(app).unwrap_or_default().remove(&normalize_url(page_url)).map(|p| p.items).unwrap_or_default()
 }
 
 /// From the page tools: a new highlight (validated).
@@ -197,7 +195,7 @@ pub struct PageNotesOut {
 pub fn highlights_list(app: tauri::AppHandle, url: String) -> PageNotesOut {
     let key = normalize_url(&url);
     let _guard = LOCK.lock().unwrap();
-    let page = read(&app).remove(&key).unwrap_or_default();
+    let page = read(&app).unwrap_or_default().remove(&key).unwrap_or_default();
     PageNotesOut { url: key, title: page.title, items: page.items }
 }
 

@@ -38,19 +38,20 @@ pub struct LocalServer {
 }
 
 /// AI CLIs whose children are flagged as agent-started.
-const LAUNCHERS: &[&str] = &["claude", "codex", "opencode", "aider", "gemini", "cursor-agent"];
+pub(crate) const LAUNCHERS: &[&str] = &["claude", "codex", "opencode", "aider", "gemini", "cursor-agent"];
 
-/// The sidecar's own port and other infrastructure that is never a dev server.
-const IGNORED_PORTS: &[u16] = &[4545];
+/// The sidecar's own port and other infrastructure that is never a dev server
+/// (4558: the browser's development build, scripts/tauri-variants.mjs).
+pub(crate) const IGNORED_PORTS: &[u16] = &[4545, 4546, 4547, 4548, 4549, 4558];
 
 /// Start of the OS's ephemeral range (IANA / macOS / Windows). Listeners up
 /// here are tools' internal sockets — Claude Code's IDE bridge, opencode,
 /// editor helpers, language servers — not something you open in a browser;
 /// dev servers use fixed low ports (3000, 5173, 8080…).
-const EPHEMERAL_FROM: u16 = 49152;
+pub(crate) const EPHEMERAL_FROM: u16 = 49152;
 
 #[cfg(not(target_os = "windows"))]
-fn listening() -> Vec<(u16, u32, String)> {
+pub(crate) fn listening() -> Vec<(u16, u32, String)> {
     // -F pcn: machine-readable records — `p<pid>`, `c<command>`, then one
     // `n<addr>:<port>` per socket. Robust to spaces in command names, unlike
     // splitting the human table.
@@ -83,7 +84,7 @@ fn listening() -> Vec<(u16, u32, String)> {
 }
 
 #[cfg(target_os = "windows")]
-fn listening() -> Vec<(u16, u32, String)> {
+pub(crate) fn listening() -> Vec<(u16, u32, String)> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     let run = |cmd: &str, args: &[&str]| {
@@ -126,7 +127,7 @@ fn listening() -> Vec<(u16, u32, String)> {
 
 /// Working directory per pid, one `lsof` call for all of them.
 #[cfg(not(target_os = "windows"))]
-fn cwds(pids: &[u32]) -> HashMap<u32, String> {
+pub(crate) fn cwds(pids: &[u32]) -> HashMap<u32, String> {
     let mut map = HashMap::new();
     if pids.is_empty() {
         return map;
@@ -152,8 +153,15 @@ fn cwds(pids: &[u32]) -> HashMap<u32, String> {
 }
 
 #[cfg(target_os = "windows")]
-fn cwds(_pids: &[u32]) -> HashMap<u32, String> {
-    HashMap::new() // another process's cwd isn't exposed without debugging APIs
+pub(crate) fn cwds(pids: &[u32]) -> HashMap<u32, String> {
+    use sysinfo::{Pid, ProcessRefreshKind, System, UpdateKind};
+    let ids: Vec<_> = pids.iter().copied().map(Pid::from_u32).collect();
+    let mut system = System::new();
+    system.refresh_pids_specifics(&ids, ProcessRefreshKind::new().with_cwd(UpdateKind::Always));
+    ids.into_iter().filter_map(|pid| {
+        let cwd = system.process(pid)?.cwd()?;
+        Some((pid.as_u32(), cwd.to_string_lossy().into_owned()))
+    }).collect()
 }
 
 /// `ps` elapsed time `[[dd-]hh:]mm:ss` → seconds. (`etimes` would be simpler
@@ -174,7 +182,7 @@ fn parse_etime(s: &str) -> Option<u64> {
 
 /// pid → (ppid, command basename, seconds running) for the whole process table.
 #[cfg(not(target_os = "windows"))]
-fn process_table() -> HashMap<u32, (u32, String, Option<u64>)> {
+pub(crate) fn process_table() -> HashMap<u32, (u32, String, Option<u64>)> {
     let mut map = HashMap::new();
     let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid=,etime=,comm="]).output() else {
         return map;
@@ -192,7 +200,7 @@ fn process_table() -> HashMap<u32, (u32, String, Option<u64>)> {
 }
 
 #[cfg(target_os = "windows")]
-fn process_table() -> HashMap<u32, (u32, String, Option<u64>)> {
+pub(crate) fn process_table() -> HashMap<u32, (u32, String, Option<u64>)> {
     HashMap::new()
 }
 

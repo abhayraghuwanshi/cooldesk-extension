@@ -75,7 +75,7 @@ mod cgs;
 mod mac;
 #[cfg(target_os = "macos")]
 pub use mac::{
-    allow_over_fullscreen_spaces, any_fullscreen_space, cursor_location, cursor_screen_rects, join_fullscreen_space, mac_dock_prefs,
-    promote_spotlight_over_fullscreen_spaces, set_see_through, set_window_frame,
-    show_over_fullscreen_spaces, window_frame,
+    allow_over_fullscreen_spaces, any_fullscreen_space, bottom_dock_inset, cursor_location, cursor_screen_rects, join_fullscreen_space, mac_dock_prefs,
+    promote_overlay_over_fullscreen_spaces, set_see_through, set_window_frame,
+    reduce_transparency, restrict_to_current_space, set_glass_backdrop, show_over_fullscreen_spaces, window_frame,
 };

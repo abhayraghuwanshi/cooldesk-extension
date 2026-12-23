@@ -1,0 +1,40 @@
+/* PlayableVideo: a <video>, a note while a stream starts, or why it can't play. */
+
+.pv {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pv-status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.pv-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  text-align: center;
+}
+
+.pv-error svg { font-size: 20px; color: rgba(234, 179, 8, 0.6); }
+.pv-error-title { color: rgba(255, 255, 255, 0.82); font-size: 13px; font-weight: 600; }
+.pv-error-detail { max-width: 360px; line-height: 1.5; overflow-wrap: anywhere; }

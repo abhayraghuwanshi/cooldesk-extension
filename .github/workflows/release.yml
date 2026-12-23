@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        platform:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundle_args: --bundles nsis,msi
@@ -58,8 +58,13 @@ jobs:
             target: x86_64-unknown-linux-gnu
             bundle_args: --bundles appimage
             install_source: linux
+        surface:
+          - name: desktop
+            tauri_config: ''
+            sidecar_port: '4545'
+            vite_surface: main
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform.os }}
 
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +78,7 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.platform.target }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
@@ -93,11 +98,25 @@ jobs:
         if: runner.os == 'macOS'
         run: echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> $GITHUB_ENV
 
+      # CoolDesk's own ffmpeg, for videos WebKit can't decode (AV1 before M3, MKV,
+      # AVI…). tauri.macos.conf.json bundles it, so Mac builds fail without
+      # it. Cached until scripts/build-ffmpeg.sh changes.
+      - name: Cache ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/binaries/ffmpeg-aarch64-apple-darwin
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg.sh') }}
+
+      - name: Build ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/build-ffmpeg.sh
+
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: ${{ matrix.target }}
+          shared-key: ${{ matrix.platform.target }}-${{ matrix.surface.name }}
           cache-on-failure: true
 
       - name: Install frontend dependencies
@@ -111,12 +130,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          COOLDESK_INSTALL_SOURCE: ${{ matrix.install_source }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          COOLDESK_INSTALL_SOURCE: ${{ matrix.platform.install_source }}
+          COOL_DESK_SIDECAR_PORT: ${{ matrix.surface.sidecar_port }}
+          VITE_SIDECAR_PORT: ${{ matrix.surface.sidecar_port }}
+          VITE_STANDALONE_SURFACE: ${{ matrix.surface.vite_surface }}
           # Tagged builds report channel=release; manual test runs report "test"
           # so they never count as real users (see release_channel in lib.rs).
           COOLDESK_CHANNEL: ${{ github.event_name == 'push' && 'release' || 'test' }}
         with:
-          args: --target ${{ matrix.target }} ${{ matrix.bundle_args }}
+          args: ${{ matrix.surface.tauri_config }} --target ${{ matrix.platform.target }} ${{ matrix.platform.bundle_args }}
 
       - name: Sign artifacts (Windows, test only)
         if: github.event_name == 'workflow_dispatch' && runner.os == 'Windows'
@@ -137,7 +165,7 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
             Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
 
-          Get-ChildItem "src-tauri\target\${{ matrix.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
+          Get-ChildItem "src-tauri\target\${{ matrix.platform.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
             ForEach-Object {
               Write-Host "Signing $($_.FullName)"
               & $signtool sign /f $certPath /p $env:CERT_PASSWORD `
@@ -148,7 +176,7 @@ jobs:
 
           # Same as the release path: refresh the updater signature over the
           # Authenticode-signed bytes, so a test build proves it verifies.
-          Get-ChildItem "src-tauri\target\${{ matrix.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
+          Get-ChildItem "src-tauri\target\${{ matrix.platform.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
             ForEach-Object {
               Remove-Item "$($_.FullName).sig" -ErrorAction SilentlyContinue
               npx tauri signer sign $_.FullName
@@ -157,18 +185,12 @@ jobs:
               }
             }
 
-      - name: Repack DMG with fix script (test only, macOS)
-        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
-        run: |
-          chmod +x scripts/repack-mac-dmg.sh
-          bash scripts/repack-mac-dmg.sh ${{ matrix.target }}
-
       - name: Test installation (macOS)
         if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
         run: |
           set -e
 
-          DMG=$(find src-tauri/target/${{ matrix.target }}/release/bundle/dmg -name "*.dmg" | head -1)
+          DMG=$(find src-tauri/target/${{ matrix.platform.target }}/release/bundle/dmg -name "*.dmg" | head -1)
           echo "==> Found DMG: $DMG"
           [ -f "$DMG" ] || (echo "ERROR: DMG not found" && exit 1)
 
@@ -176,10 +198,10 @@ jobs:
           echo "==> DMG mounted"
 
           APP=$(find /Volumes/CoolDeskTest -name "*.app" -maxdepth 1 | head -1)
+          codesign --verify --deep --strict "$APP"
+          spctl --assess --type execute --verbose=4 "$APP"
           cp -r "$APP" /tmp/CoolDesk-test.app
           hdiutil detach /Volumes/CoolDeskTest -quiet
-
-          xattr -cr /tmp/CoolDesk-test.app
 
           MAIN_BIN=$(find /tmp/CoolDesk-test.app/Contents/MacOS -maxdepth 1 -type f | head -1)
           [ -x "$MAIN_BIN" ] || (echo "ERROR: main binary not executable" && exit 1)
@@ -208,12 +230,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
+          name: cooldesk-${{ matrix.surface.name }}-${{ matrix.platform.target }}
           archive: false
           if-no-files-found: error
           path: |
-            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
-            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            src-tauri/target/${{ matrix.platform.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.platform.target }}/release/bundle/nsis/*-setup.exe
+            src-tauri/target/${{ matrix.platform.target }}/release/bundle/appimage/*.AppImage
           retention-days: 3
 
       # On tag push: build and attach unsigned artifacts to release first
@@ -224,7 +247,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          COOLDESK_INSTALL_SOURCE: ${{ matrix.install_source }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          COOLDESK_INSTALL_SOURCE: ${{ matrix.platform.install_source }}
+          COOL_DESK_SIDECAR_PORT: ${{ matrix.surface.sidecar_port }}
+          VITE_SIDECAR_PORT: ${{ matrix.surface.sidecar_port }}
+          VITE_STANDALONE_SURFACE: ${{ matrix.surface.vite_surface }}
           # Tagged builds report channel=release; manual test runs report "test"
           # so they never count as real users (see release_channel in lib.rs).
           COOLDESK_CHANNEL: ${{ github.event_name == 'push' && 'release' || 'test' }}
@@ -232,19 +264,16 @@ jobs:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           tagName: ${{ github.ref_name }}
           releaseName: 'CoolDesk ${{ github.ref_name }}'
-          args: --target ${{ matrix.target }} ${{ matrix.bundle_args }}
+          args: ${{ matrix.surface.tauri_config }} --target ${{ matrix.platform.target }} ${{ matrix.platform.bundle_args }}
           updaterJsonKeepUniversal: true
           updaterJsonPreferNsis: true
 
-      - name: Repack DMG with fix script (macOS)
+      - name: Verify macOS release signature and notarization
         if: github.event_name == 'push' && runner.os == 'macOS'
         run: |
-          chmod +x scripts/repack-mac-dmg.sh
-          bash scripts/repack-mac-dmg.sh ${{ matrix.target }}
-          DMG=$(find src-tauri/target/${{ matrix.target }}/release/bundle/dmg -name "*.dmg" | head -1)
-          gh release upload ${{ github.ref_name }} "$DMG" --clobber --repo ${{ github.repository }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN_CD }}
+          apps=(src-tauri/target/${{ matrix.platform.target }}/release/bundle/macos/*.app)
+          codesign --verify --deep --strict "${apps[0]}"
+          spctl --assess --type execute --verbose=4 "${apps[0]}"
 
       # Sign the built artifacts and re-upload to replace unsigned ones
       - name: Sign artifacts (Windows)
@@ -266,7 +295,7 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
             Where-Object { $_.FullName -match "x64" } | Select-Object -First 1 -ExpandProperty FullName
 
-          Get-ChildItem "src-tauri\target\${{ matrix.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
+          Get-ChildItem "src-tauri\target\${{ matrix.platform.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
             ForEach-Object {
               Write-Host "Signing $($_.FullName)"
               & $signtool sign /f $certPath /p $env:CERT_PASSWORD `
@@ -280,7 +309,7 @@ jobs:
           # the in-app updater rejects the download. Re-sign the final bytes.
           # (v2.0.16's setup.exe fails `minisign -V` against its .sig; the
           # macOS .app.tar.gz, which is never re-signed, passes.)
-          Get-ChildItem "src-tauri\target\${{ matrix.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
+          Get-ChildItem "src-tauri\target\${{ matrix.platform.target }}\release\bundle" -Recurse -Include "*.msi","*.exe" |
             ForEach-Object {
               Remove-Item "$($_.FullName).sig" -ErrorAction SilentlyContinue
               npx tauri signer sign $_.FullName
@@ -302,7 +331,7 @@ jobs:
           }
           $tag = "${{ github.ref_name }}"
           # The .sig files too: publish builds latest.json from them.
-          Get-ChildItem "src-tauri\target\${{ matrix.target }}\release\bundle" -Recurse -Include "*.msi","*.exe","*.msi.sig","*.exe.sig" |
+          Get-ChildItem "src-tauri\target\${{ matrix.platform.target }}\release\bundle" -Recurse -Include "*.msi","*.exe","*.msi.sig","*.exe.sig" |
             ForEach-Object {
               Write-Host "Re-uploading signed: $($_.Name)"
               gh release upload $tag $_.FullName --clobber --repo ${{ github.repository }}
@@ -352,12 +381,12 @@ jobs:
           gh release download "$TAG" --repo "$REPO" --pattern '*.sig' --dir sigs || true
 
           pick() { echo "$NAMES" | grep -E "$1" | head -1 || true; }
-          NSIS=$(pick '\-setup\.exe$')
-          MSI=$(pick '\.msi$')
-          APP_TGZ=$(pick '\.app\.tar\.gz$')
+          NSIS=$(pick '^CoolDesk_[0-9].*\-setup\.exe$')
+          MSI=$(pick '^CoolDesk_[0-9].*\.msi$')
+          APP_TGZ=$(pick '^CoolDesk\.app\.tar\.gz$')
           # Tauri v2 (`createUpdaterArtifacts: true`) signs the Linux bundles
           # directly — there is no .AppImage.tar.gz like v1 produced.
-          APPIMAGE=$(pick '\.AppImage$')
+          APPIMAGE=$(pick '^CoolDesk_[0-9].*\.AppImage$')
 
           PLATFORMS='{}'
           add_platform() {
@@ -415,7 +444,7 @@ jobs:
         run: |
           set -euo pipefail
           NSIS=$(gh release view "$TAG" --repo "$REPO" --json assets \
-            --jq '.assets[].name | select(endswith("-setup.exe"))' | head -1)
+            --jq '.assets[].name | select(test("^CoolDesk_[0-9].*-setup[.]exe$"))' | head -1)
           if [ -z "$NSIS" ]; then
             echo "::error::No -setup.exe on $TAG — winget would have nothing to install."
             exit 1
@@ -450,7 +479,7 @@ jobs:
           # The MSI is still built so existing MSI installs keep updating via
           # the `-msi` key in latest.json, but it is no longer distributed.
           EXE_URL=$(gh release view "$TAG" --repo "$REPO" --json assets \
-            --jq '.assets[] | select(.name | endswith("-setup.exe")) | .url' | head -1)
+            --jq '.assets[] | select(.name | test("^CoolDesk_[0-9].*-setup[.]exe$")) | .url' | head -1)
 
           if [ -z "$EXE_URL" ]; then
             echo "No setup.exe found in release — skipping R2 upload"
@@ -488,7 +517,7 @@ jobs:
         run: |
           ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets')
 
-          NSIS_URL=$(echo "$ASSETS" | jq -r '.[] | select(.name | endswith("-setup.exe")) | .url' | head -1)
+          NSIS_URL=$(echo "$ASSETS" | jq -r '.[] | select(.name | test("^CoolDesk_[0-9].*-setup[.]exe$")) | .url' | head -1)
 
           echo "==> Hashing final signed artifacts from release URLs"
           if [ -n "$NSIS_URL" ]; then
@@ -568,7 +597,7 @@ jobs:
           VERSION="${TAG#v}"
 
           DMG_URL=$(gh release view "$TAG" --repo "$REPO" --json assets \
-            --jq '.assets[] | select(.name | endswith("aarch64.dmg")) | .url' | head -1)
+            --jq '.assets[] | select(.name | test("^CoolDesk_[0-9].*_aarch64[.]dmg$")) | .url' | head -1)
           if [ -z "$DMG_URL" ]; then
             echo "ERROR: no aarch64 DMG found in release $TAG — cannot update cask"
             exit 1

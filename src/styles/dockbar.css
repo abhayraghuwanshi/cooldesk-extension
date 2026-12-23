@@ -1,3 +1,5 @@
+@import './cooldock-theme.css';
+
 /* Floating macOS-style dock (top/bottom edges). The main window IS the bar in
    this mode (transparent, edge-to-edge), so the real desktop shows through
    around it — the dock is a single content-hugging glass pill, centered and
@@ -8,7 +10,7 @@
      72px bar a fixed 44px tile + the row's 7px magnify headroom + the pill's
      padding/border used exactly 64px of 64 — zero slack, so subpixel rounding
      or a hover lift clipped the row's bottom. 100vh − 32px = 40px at 72px. */
-  --tile: clamp(30px, calc(100vh - 32px), 44px);
+  --tile: clamp(30px, calc(100vh - 32px), 64px);
   --tile-art: calc(var(--tile) - 13px);
   position: fixed;
   inset: 0;
@@ -43,7 +45,7 @@
   border-radius: 21px;
   /* Near-neutral dark glass — barely-there warmth, not a purple wash. The
      accent color lives only on the chip and active states. */
-  background: linear-gradient(180deg, rgba(38, 36, 44, 0.72), rgba(20, 19, 24, 0.82));
+  background: var(--cooldock-midnight);
   backdrop-filter: blur(30px) saturate(180%);
   -webkit-backdrop-filter: blur(30px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -81,8 +83,8 @@
   padding: 0 13px 0 7px;
   border: 1px solid rgba(167, 139, 250, 0.28);
   border-radius: 999px;
-  background: linear-gradient(150deg, rgba(139, 92, 246, 0.28), rgba(139, 92, 246, 0.08));
-  color: #fff;
+  background: var(--cooldock-selected);
+  color: var(--cooldock-ink);
   cursor: pointer;
   transition: filter 0.15s ease, border-color 0.15s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -127,7 +129,7 @@ button.dockbar-ws-name {
    violet, so it's obvious at a glance which view the bar is in. */
 .dockbar-ws-chip.is-active-mode {
   border-color: rgba(52, 211, 153, 0.35);
-  background: linear-gradient(150deg, rgba(52, 211, 153, 0.2), rgba(255, 255, 255, 0.04));
+  background: #244043;
 }
 
 .dockbar-ws-chip.is-active-mode:hover {
@@ -234,7 +236,7 @@ button.dockbar-ws-name {
   border-radius: 13px;
   /* Almost no plate at rest — the icon reads as artwork, the way a real dock
      icon does; the faint plate only grounds tiny favicons. Brightens on hover. */
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--dock-item-color, var(--cooldock-panel));
   cursor: pointer;
   /* Grows from its own center so the magnification splits above and below,
      fitting inside the row's vertical padding without clipping — the short
@@ -292,7 +294,7 @@ button.dockbar-ws-name {
 }
 
 .dockbar-item:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--dock-item-hover, var(--cooldock-raised));
   z-index: 5;
 }
 
@@ -329,7 +331,7 @@ button.dockbar-ws-name {
   width: var(--tile-art);
   height: var(--tile-art);
   border-radius: 9px;
-  color: #fff;
+  color: var(--cooldock-ink);
   font-size: var(--font-size-sm, 13px);
   font-weight: 700;
   pointer-events: none;
@@ -337,7 +339,7 @@ button.dockbar-ws-name {
 }
 
 .dockbar-app-glyph {
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--dock-item-ink, rgba(255, 255, 255, 0.82));
   font-size: 18px;
   pointer-events: none;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
@@ -357,26 +359,32 @@ button.dockbar-ws-name {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  max-width: 168px;
+  /* Every workspace item—web link, app, file, folder, and workspace-picker
+     option—uses the same footprint. Names truncate inside it rather than
+     making the Dock rhythm jump around from item to item. */
+  box-sizing: border-box;
+  width: 156px;
+  min-width: 156px;
+  max-width: 156px;
   height: var(--tile);
   padding: 0 11px 0 6px;
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 13px;
-  background: rgba(255, 255, 255, 0.045);
-  color: #fff;
+  background: var(--dock-item-color, var(--cooldock-panel));
+  color: var(--cooldock-ink);
   cursor: pointer;
   text-align: left;
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease, border-color 0.15s ease;
 }
 
 .dockbar-place:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--dock-item-hover, var(--cooldock-raised));
   border-color: rgba(255, 255, 255, 0.16);
-  transform: translateY(-2px);
+  transform: translateY(-1px);
 }
 
 .dockbar--top .dockbar-place:hover {
-  transform: translateY(2px);
+  transform: translateY(1px);
 }
 
 .dockbar-place:active {
@@ -385,6 +393,11 @@ button.dockbar-ws-name {
 
 .dockbar-place.is-entering {
   animation: dockItemIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dockbar--no-motion .dockbar-shelf,
+.dockbar--no-motion .dockbar-place.is-entering {
+  animation: none !important;
 }
 
 .dockbar-place.is-bouncing {
@@ -406,6 +419,23 @@ button.dockbar-ws-name {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.3);
   color: rgba(255, 255, 255, 0.82);
   font-size: 14px;
+  transform-origin: center;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+}
+
+.dockbar-place:hover .dockbar-place-tile {
+  transform: scale(var(--dock-magnification, 1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 9px rgba(0, 0, 0, 0.36);
+}
+
+.dockbar-place-tile:is(.is-file, .is-folder) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.dockbar-paper-mark, .dockbar-paper-mark svg {
+  width: var(--tile-art);
+  height: var(--tile-art);
 }
 
 .dockbar-place-tile img {
@@ -440,6 +470,12 @@ button.dockbar-ws-name {
   background: rgba(148, 163, 184, 0.45);
 }
 
+.dockbar-place-tile.is-folder .dockbar-place-tab {
+  width: 15px;
+  background: #e5ad4b;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 205, 0.42);
+}
+
 .dockbar-place-text {
   display: flex;
   flex-direction: column;
@@ -447,11 +483,18 @@ button.dockbar-ws-name {
   line-height: 1.2;
 }
 
+.dockbar[data-item-palette="sand"] {
+  --dock-name: #392a21;
+  --dock-secondary: #574636;
+  --dock-running: #573559;
+  --dock-live: #254b39;
+}
+
 .dockbar-place-name {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.005em;
-  color: rgba(255, 255, 255, 0.94);
+  color: var(--dock-text-color, var(--dock-name, var(--dock-item-ink, rgba(255, 255, 255, 0.94))));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -459,14 +502,14 @@ button.dockbar-ws-name {
 
 .dockbar-place-parent {
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--dock-text-color, var(--dock-secondary, var(--dock-item-ink, rgba(255, 255, 255, 0.45))));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .dockbar-place-parent.is-running {
-  color: #c4b5fd;
+  color: var(--dock-text-color, var(--dock-running, var(--dock-item-ink, #c4b5fd)));
 }
 
 /* Git branch / live port: monospace, like they'd read in a terminal. */
@@ -488,7 +531,7 @@ button.dockbar-ws-name {
 
 /* A dev server is running from this folder: green port, click opens it. */
 .dockbar-place-parent.is-live {
-  color: #86efac;
+  color: var(--dock-text-color, var(--dock-live, var(--dock-item-ink, #86efac)));
   cursor: pointer;
 }
 
@@ -498,7 +541,7 @@ button.dockbar-ws-name {
 }
 
 .dockbar-place-parent.is-live:hover {
-  color: #bbf7d0;
+  color: var(--dock-text-color, var(--dock-live, var(--dock-item-ink, #bbf7d0)));
   text-decoration: underline;
 }
 
@@ -511,7 +554,7 @@ button.dockbar-ws-name {
 .dockbar-ws-option-tile {
   background: color-mix(in srgb, var(--ws-color) 30%, rgba(255, 255, 255, 0.06));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-color) 45%, transparent);
-  color: #fff;
+  color: var(--dock-item-ink, var(--cooldock-ink));
   font-size: 13px;
   font-weight: 700;
 }
@@ -536,7 +579,7 @@ button.dockbar-ws-name {
   min-height: 0;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--cooldock-raised);
 }
 .dockbar-ws-cell.is-empty { background: rgba(255, 255, 255, 0.04); }
 .dockbar-place-tile .dockbar-ws-cell img {
@@ -552,12 +595,12 @@ button.dockbar-ws-name {
   justify-content: center;
   font-size: 7px;
   font-weight: 700;
-  color: #fff;
+  color: var(--cooldock-ink);
 }
 
 .dockbar-ws-option.is-current {
   border-color: color-mix(in srgb, var(--ws-color) 55%, transparent);
-  background: color-mix(in srgb, var(--ws-color) 14%, rgba(255, 255, 255, 0.045));
+  background: color-mix(in srgb, var(--ws-color) 14%, var(--dock-item-color, var(--cooldock-panel)));
 }
 
 /* Open / running: a short bar centered under the icon tile, in the gap
@@ -575,7 +618,7 @@ button.dockbar-ws-name {
   width: 10px;
   height: 2.5px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--dock-item-ink, rgba(255, 255, 255, 0.72));
 }
 
 .dockbar--top .dockbar-place.is-active::after {
@@ -616,7 +659,7 @@ button.dockbar-ws-name {
 
 .dockbar-ctrl:hover {
   background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  color: var(--cooldock-ink);
   transform: translateY(-2px);
 }
 
@@ -666,4 +709,283 @@ button.dockbar-ws-name {
 }
 .dockbar-place:hover .dockbar-close,
 .dockbar-place:focus-visible .dockbar-close { opacity: 1; transform: scale(1); }
-.dockbar-close:hover { background: #ef4444; color: #fff; }
+.dockbar-close:hover { background: #ef4444; color: var(--cooldock-ink); }
+
+.dockbar .dockbar-ws-name { color: var(--dock-text-color, inherit); }
+.dockbar-empty { color: var(--dock-text-color, rgba(255, 255, 255, 0.42)); }
+
+/* ---- Icons style (Dock settings → Style → Icons) ----
+   macOS-like: square icons only, no chip plate, a dot under open items, and
+   the icon (plus a little of its neighbours) grows on hover. Names aren't
+   lost: hovering still writes the item's name into the workspace chip. */
+.dockbar--icons .dockbar-items {
+  gap: 4px;
+}
+
+.dockbar--icons .dockbar-place {
+  justify-content: center;
+  width: calc(var(--tile) + 2px);
+  min-width: calc(var(--tile) + 2px);
+  max-width: calc(var(--tile) + 2px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dockbar--icons .dockbar-place:hover,
+.dockbar--top.dockbar--icons .dockbar-place:hover {
+  background: transparent;
+  transform: none;
+}
+
+.dockbar--icons .dockbar-place-text {
+  display: none;
+}
+
+.dockbar--icons .dockbar-place-tile {
+  width: calc(var(--tile) - 4px);
+  height: calc(var(--tile) - 4px);
+  border-radius: 22%;
+  background: var(--dock-item-color, rgba(255, 255, 255, 0.08));
+  transform-origin: center bottom;
+}
+
+.dockbar--top.dockbar--icons .dockbar-place-tile {
+  transform-origin: center top;
+}
+
+.dockbar--icons .dockbar-place-tile:is(.is-file, .is-folder) {
+  background: transparent;
+}
+
+.dockbar--icons .dockbar-place-tile img {
+  width: calc(var(--tile) - 12px);
+  height: calc(var(--tile) - 12px);
+  border-radius: 18%;
+}
+
+.dockbar--icons .dockbar-place-tile .dockbar-letter {
+  width: calc(var(--tile) - 10px);
+  height: calc(var(--tile) - 10px);
+  border-radius: 22%;
+  font-size: 14px;
+}
+
+/* Magnify: the hovered icon fully, its direct neighbours halfway. */
+.dockbar--icons .dockbar-place:hover .dockbar-place-tile {
+  transform: scale(var(--dock-magnification, 1));
+}
+
+.dockbar--icons .dockbar-place:hover + .dockbar-place .dockbar-place-tile,
+.dockbar--icons .dockbar-place:has(+ .dockbar-place:hover) .dockbar-place-tile {
+  transform: scale(calc(1 + (var(--dock-magnification, 1) - 1) / 2));
+}
+
+/* Open indicator: a small dot centered under the icon. */
+.dockbar--icons .dockbar-place.is-active::after {
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--dock-text-color, rgba(255, 255, 255, 0.8));
+}
+
+.dockbar--top.dockbar--icons .dockbar-place.is-active::after {
+  bottom: auto;
+  top: 0;
+}
+
+.dockbar--icons .dockbar-close {
+  top: -1px;
+  right: -1px;
+}
+
+/* ---- Glass (Dock settings → Glass preset) ----
+   Colorless, like the macOS Dock: a translucent shelf, items with no plate of
+   their own, light or dark with the system appearance. The window can't blur
+   the desktop behind it (no native vibrancy here, and backdrop-filter is
+   unreliable in a transparent WKWebView), so the shelf is mostly opaque
+   neutral grey: at 40-50% it took on whatever was behind it (blue over a
+   dark-blue terminal) instead of reading as grey. */
+.dockbar--glass {
+  --glass-shelf: rgba(58, 58, 60, 0.86);
+  --glass-edge: rgba(255, 255, 255, 0.2);
+  --glass-hover: rgba(255, 255, 255, 0.1);
+  --glass-ink: rgba(255, 255, 255, 0.92);
+  --glass-muted: rgba(255, 255, 255, 0.55);
+}
+
+@media (prefers-color-scheme: light) {
+  .dockbar--glass {
+    --glass-shelf: rgba(236, 236, 236, 0.86);
+    --glass-edge: rgba(255, 255, 255, 0.5);
+    --glass-hover: rgba(0, 0, 0, 0.06);
+    --glass-ink: rgba(0, 0, 0, 0.85);
+    --glass-muted: rgba(0, 0, 0, 0.5);
+  }
+}
+
+.dockbar--glass .dockbar-shelf {
+  background: var(--glass-shelf);
+  border-color: var(--glass-edge);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset, 0 10px 30px -12px rgba(0, 0, 0, 0.45);
+}
+
+.dockbar--glass .dockbar-place {
+  background: transparent;
+  border-color: transparent;
+}
+
+.dockbar--glass .dockbar-place:hover {
+  background: var(--glass-hover);
+  border-color: transparent;
+}
+
+.dockbar--glass .dockbar-place-tile,
+.dockbar--glass.dockbar--icons .dockbar-place-tile {
+  background: transparent;
+  box-shadow: none;
+}
+
+.dockbar--glass.dockbar--icons .dockbar-place:hover {
+  background: transparent;
+}
+
+.dockbar--glass .dockbar-place-name,
+.dockbar--glass .dockbar-ws-name,
+.dockbar--glass .dockbar-ctrl {
+  color: var(--dock-text-color, var(--glass-ink));
+}
+
+.dockbar--glass .dockbar-place-parent,
+.dockbar--glass .dockbar-place-parent.is-running {
+  color: var(--dock-text-color, var(--glass-muted));
+}
+
+.dockbar--glass .dockbar-place.is-active::after {
+  background: var(--glass-ink);
+}
+
+/* Icons style: the workspace chip is just the CoolDesk logo, the dock's
+   "Finder icon" — no pill, no name (right-click it for workspaces). */
+.dockbar--icons .dockbar-ws-chip,
+.dockbar--icons .dockbar-ws-chip.is-active-mode {
+  gap: 6px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dockbar--icons .dockbar-ws-chip:hover {
+  filter: none;
+  transform: none;
+}
+
+.dockbar--icons .dockbar-ws-logo {
+  width: calc(var(--tile) - 4px);
+  height: calc(var(--tile) - 4px);
+  border-radius: 22%;
+}
+
+.dockbar--icons .dockbar-ws-logo-btn {
+  transform-origin: center bottom;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dockbar--icons .dockbar-ws-logo-btn:hover {
+  transform: scale(var(--dock-magnification, 1));
+}
+
+/* While picking a workspace the name comes back, narrow. */
+.dockbar--icons .dockbar-ws-name {
+  width: auto;
+  max-width: 120px;
+  color: var(--dock-text-color, var(--glass-ink, var(--cooldock-ink)));
+}
+
+/* Glass + icons: art fills the tile like a real Dock icon (no plate to
+   leave room for). */
+.dockbar--glass.dockbar--icons .dockbar-place-tile img {
+  width: calc(var(--tile) - 6px);
+  height: calc(var(--tile) - 6px);
+}
+
+.dockbar--glass .dockbar-sep {
+  background: var(--glass-edge);
+}
+
+/* Glass with the native macOS blur behind it (dock_set_bar_glass): the
+   shelf itself goes nearly clear and the system material does the work,
+   like the real Dock. Without it, the opaque grey above stays. */
+.dockbar--native-glass .dockbar-shelf {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1) inset;
+}
+
+@media (prefers-color-scheme: light) {
+  .dockbar--native-glass .dockbar-shelf {
+    background: rgba(255, 255, 255, 0.18);
+  }
+}
+
+/* Icons style, while picking a workspace: the choices keep their names
+   (the chip look from Labels), since a grid of favicons alone doesn't say
+   which workspace is which. The bar goes back to icons once one is picked. */
+.dockbar--icons .dockbar-ws-option {
+  justify-content: flex-start;
+  width: 156px;
+  min-width: 156px;
+  max-width: 156px;
+  padding: 0 11px 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--dock-item-color, var(--cooldock-panel));
+}
+
+.dockbar--glass .dockbar-ws-option {
+  border-color: transparent;
+  background: var(--glass-hover);
+}
+
+.dockbar--icons .dockbar-ws-option .dockbar-place-text {
+  display: flex;
+}
+
+.dockbar--icons .dockbar-ws-option .dockbar-place-tile {
+  width: var(--tile-art);
+  height: var(--tile-art);
+}
+
+.dockbar--icons .dockbar-ws-option:hover .dockbar-place-tile,
+.dockbar--icons .dockbar-ws-option:hover + .dockbar-place .dockbar-place-tile,
+.dockbar--icons .dockbar-place:has(+ .dockbar-ws-option:hover) .dockbar-place-tile {
+  transform: none;
+}
+
+.dockbar--icons .dockbar-ws-option-tile img {
+  width: calc(var(--tile-art) - 6px);
+  height: calc(var(--tile-art) - 6px);
+}
+
+/* The picker's 2×2 workspace mosaics are not Dock icons: keep their small
+   cell images and their own plates out of the Icons/Glass sizing above
+   (which otherwise blew each cell image up to a full tile). */
+.dockbar.dockbar--icons .dockbar-ws-option .dockbar-ws-cell img,
+.dockbar.dockbar--glass .dockbar-ws-option .dockbar-ws-cell img {
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.dockbar.dockbar--glass .dockbar-ws-option-tile {
+  background: color-mix(in srgb, var(--ws-color) 30%, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ws-color) 45%, transparent);
+}
+
+.dockbar.dockbar--glass .dockbar-ws-option-tile.dockbar-ws-grid {
+  background: rgba(15, 23, 42, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}

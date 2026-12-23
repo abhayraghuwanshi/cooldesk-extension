@@ -199,8 +199,9 @@
 .fm-menu {
   position: fixed;
   z-index: 10060;
-  min-width: 200px;
-  max-width: 340px;
+  box-sizing: border-box;
+  min-width: min(200px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
   max-height: 320px;
   overflow-y: auto;
   padding: 4px;
@@ -243,14 +244,16 @@
 }
 
 .fm-menu-label {
-  flex-shrink: 0;
-  max-width: 160px;
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fm-menu-sub {
+  min-width: 0;
+  flex: 0 1 42%;
   margin-left: auto;
   font-size: var(--font-xs, 10px);
   color: var(--text-muted, #6b7280);
@@ -823,6 +826,7 @@
   flex-direction: column;
   min-height: 0;
   background: var(--surface-2, #1a1a24);
+  --preview-gutter-bg: var(--surface-2, #1a1a24);
 }
 
 /* The pane's own box rule lives in GlobalSpotlight.css, which a window
@@ -864,7 +868,7 @@
 .fm-col-heads,
 .fm-row {
   display: grid;
-  grid-template-columns: 1fr 132px 78px 26px;
+  grid-template-columns: 1fr 140px 78px 26px;
   align-items: center;
   gap: 8px;
 }
@@ -912,10 +916,42 @@
   justify-content: flex-end;
 }
 
+.fm-col-date { overflow: hidden; text-overflow: ellipsis; }
+
+/* "Today at 10:42" where there's room, "10:42" / "Yesterday" / "12 Dec"
+   in a narrow column (see the container queries below). */
+.fm-date-short { display: none; }
+
+/* A heading over each group when arranged by date or kind. Not sticky: the
+   manager's own fill differs by host (transparent when embedded), so a
+   pinned heading had nothing that matched to cover the rows with. */
+.fm-group {
+  padding: 8px 6px 3px;
+  color: var(--text-muted, #6b7280);
+  font-size: var(--font-xs, 10.5px);
+  font-weight: 600;
+}
+
+.fm-group:first-child { padding-top: 2px; }
+
 .fm-list {
   flex: 1;
   overflow-y: auto;
   padding: 4px 6px 8px;
+}
+
+.fm-list.is-file-drop-target {
+  background: var(--accent-purple-soft, rgba(139, 92, 246, 0.12));
+  box-shadow: inset 0 0 0 2px var(--accent-purple, #8b5cf6);
+}
+
+.fm-main.is-file-drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent-purple, #8b5cf6);
+}
+
+.fm-item.is-file-drop-target {
+  background: var(--accent-purple-soft, rgba(139, 92, 246, 0.2));
+  box-shadow: inset 0 0 0 2px var(--accent-purple, #8b5cf6);
 }
 
 .fm-row {
@@ -939,7 +975,6 @@
    thing here, since a click acts immediately rather than selecting. */
 .fm-row.active {
   background: var(--accent-purple-soft, rgba(139, 92, 246, 0.15));
-  box-shadow: inset 2px 0 0 var(--accent-purple, #8b5cf6);
 }
 
 .fm-row .fm-col-name {
@@ -953,6 +988,19 @@
   font-size: var(--font-sm, 12px);
   flex-shrink: 0;
   width: 14px;
+}
+
+/* Most folders list in a few ms: say so only when one doesn't. */
+.fm-loading { animation: fm-fade 0.15s ease 0.2s backwards; }
+
+.fm-row-icon,
+.fm-tile-icon { transition: transform 0.12s ease-out; }
+.fm-item:active > .fm-tile-icon,
+.fm-item:active > .fm-col-name > .fm-row-icon { transform: scale(0.86); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-row-icon,
+  .fm-tile-icon { transition: none; }
 }
 
 .fm-row-name {
@@ -976,7 +1024,15 @@
   transition: opacity 0.15s ease;
 }
 
-.fm-row:hover .fm-row-action {
+.fm-list:focus-visible,
+.fm-item:focus-visible,
+.fm-row-action:focus-visible {
+  outline: 2px solid var(--text-secondary, #9ca3af);
+  outline-offset: -2px;
+}
+
+.fm-row:hover .fm-row-action,
+.fm-row:focus-within .fm-row-action {
   opacity: 1;
 }
 
@@ -1326,18 +1382,27 @@
    fixed widths (date 132px + size 78px + action 26px + gaps), not carried
    over from the old viewport breakpoints, since what's being measured is
    different now. */
+/* Narrow: when it changed beats how big it is, so the date stays (short)
+   and the size goes; only the narrowest keep the name alone. */
 @container fm-main (max-width: 460px) {
   .fm-col-heads,
-  .fm-row { grid-template-columns: 1fr 78px 26px; }
-  .fm-col-date { display: none; }
+  .fm-row { grid-template-columns: 1fr 74px 22px; }
+  .fm-col-size { display: none; }
+  .fm-date-long { display: none; }
+  .fm-date-short { display: inline; }
+  .fm-col-date { text-align: right; }
+  .fm-col-head.fm-col-date { justify-content: flex-end; }
   .fm-list.fm-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
 @container fm-main (max-width: 300px) {
-  .fm-col-heads,
-  .fm-row { grid-template-columns: 1fr 26px; }
-  .fm-col-size { display: none; }
   .fm-list.fm-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@container fm-main (max-width: 200px) {
+  .fm-col-heads,
+  .fm-row { grid-template-columns: 1fr 22px; }
+  .fm-col-date { display: none; }
 }
 
 /* Embedded (Browse view's Files mode): fills the pane, full toolbar. */
@@ -1372,62 +1437,150 @@
 .fm-sidebar.fm-sidebar--row {
   display: flex !important;
   position: static !important;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   width: auto;
   flex: 0 0 auto;
+  /* One labelled row per section (Projects / Pinned / Places), chips
+     wrapping onto more lines rather than scrolling sideways out of view.
+     A long list scrolls down inside this cap. */
   padding: 6px 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   border-right: none;
   border-bottom: 1px solid var(--border-secondary, rgba(255, 255, 255, 0.06));
   background: transparent;
   box-shadow: none;
-  scrollbar-width: none;
-}
-
-.fm-sidebar--row::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
 }
 
 .fm-sidebar--row .fm-side-section {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
 }
 
-/* Sections are separated by a hairline instead of a heading. */
 .fm-sidebar--row .fm-side-section + .fm-side-section {
   margin-top: 0;
-  padding-left: 6px;
+}
+
+/* Projects get their own row; Pinned, Places (and Popular) share the next
+   one side by side — each sized to its chips, the last taking the rest,
+   split by a hairline. */
+.fm-sidebar.fm-sidebar--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 0;
+  row-gap: 4px;
+}
+
+.fm-sidebar--row .fm-side-section {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.fm-sidebar--row .fm-side-section.fm-side-linked { flex: 1 1 100%; }
+.fm-sidebar--row .fm-side-section:last-child { flex: 1 1 0; }
+
+.fm-sidebar--row .fm-side-section:not(.fm-side-linked) + .fm-side-section {
+  margin-left: 10px;
+  padding-left: 10px;
   border-left: 1px solid var(--border-secondary, rgba(255, 255, 255, 0.08));
 }
 
-.fm-sidebar--row .fm-side-title {
-  display: none;
+/* Only a row's first label is a fixed column; the ones after a hairline
+   are as wide as their word. */
+.fm-sidebar--row .fm-side-section:not(.fm-side-linked) + .fm-side-section .fm-side-title {
+  flex: 0 0 auto;
 }
 
+/* The section's name leads its row, a fixed width so the rows line up. */
+.fm-sidebar--row .fm-side-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 64px;
+  height: 24px;
+  margin: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted, #6b7280);
+}
+
+.fm-sidebar--row .fm-side-title-icon { display: none; }
+
+/* One chip tall: chips that don't fit wrap out of sight, and the "+N"
+   after the row lists them (FileManager measures which). */
+.fm-sidebar--row .fm-side-chips {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.fm-sidebar--row .fm-side-more {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plain text chips: no outline, a soft hover, the accent only for where
+   you are. */
 .fm-sidebar--row .fm-side-item {
   width: auto;
+  height: 24px;
   flex-shrink: 0;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface-1, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-secondary, rgba(255, 255, 255, 0.06));
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary, #9ca3af);
   font-size: 12px;
   white-space: nowrap;
 }
 
+.fm-sidebar--row .fm-side-item:hover {
+  background: var(--interactive-hover, rgba(255, 255, 255, 0.08));
+  color: var(--text, #e5e7eb);
+}
+
 .fm-sidebar--row .fm-side-item.active {
-  border-color: color-mix(in srgb, var(--accent-primary, #8b5cf6) 55%, transparent);
-  background: color-mix(in srgb, var(--accent-primary, #8b5cf6) 18%, transparent);
+  border: none;
+  background: color-mix(in srgb, var(--accent-primary, #8b5cf6) 16%, transparent);
+  color: var(--text, #e5e7eb);
+}
+
+.fm-sidebar--row .fm-side-icon,
+.fm-sidebar--row .fm-side-linked .fm-side-icon {
+  font-size: 10.5px;
+  color: var(--text-muted, #6b7280);
+}
+
+.fm-sidebar--row .fm-side-item.active .fm-side-icon {
+  color: var(--accent-primary, #8b5cf6);
+}
+
+.fm-sidebar--row .fm-side-linked .fm-side-title {
+  color: var(--text-muted, #6b7280);
+}
+
+.fm-sidebar--row .fm-side-linked .fm-side-label {
+  color: inherit;
 }
 
 .fm-sidebar--row .fm-side-label {
-  max-width: 120px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fm-sidebar--row .fm-side-unpin {
@@ -1460,4 +1613,40 @@
 
 .fm-status-op.is-error {
   color: #f87171;
+}
+
+/* Chosen for an upload (the upload picker's `picked`). */
+.fm-row.is-picked,
+.fm-tile.is-picked {
+  background: color-mix(in srgb, var(--accent-primary, #60a5fa) 16%, transparent);
+}
+
+.fm-tile.is-picked {
+  position: relative;
+  border-color: color-mix(in srgb, var(--accent-primary, #60a5fa) 55%, transparent);
+}
+
+.fm-picked-mark {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent-primary, #60a5fa);
+}
+
+.fm-picked-tile {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* In place of the breadcrumbs when the host shows the path (Browse tab). */
+.fm-crumbs-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-sidebar--row .fm-project-row-link {
+  flex: none;
+  min-height: 24px;
+  white-space: nowrap;
 }

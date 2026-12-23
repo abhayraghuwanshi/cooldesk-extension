@@ -115,7 +115,7 @@ fn resolve_member(base: &Path, rel: &str) -> PathBuf {
 
 /// Windows `fs::canonicalize` returns extended-length paths (`\\?\C:\...`), which CMD
 /// refuses as a working directory. Strip the verbatim prefix for the string we hand back.
-fn display_path(p: &Path) -> String {
+pub(crate) fn display_path(p: &Path) -> String {
     let s = p.to_string_lossy().to_string();
     s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s)
 }
@@ -233,7 +233,7 @@ const SCAN_BUDGET: usize = 40_000;
 
 /// Home-relative folders people keep code in. The home dir itself is scanned too
 /// (at a shallower depth), so this list only buys extra depth where it pays off.
-fn default_roots() -> Vec<PathBuf> {
+pub(crate) fn default_roots() -> Vec<PathBuf> {
     let home = dirs_home();
     let Some(home) = home else { return vec![] };
     let mut roots = vec![home.clone()];
@@ -276,23 +276,28 @@ fn should_skip(name: &str) -> bool {
     name.starts_with('.') || SKIP_DIRS.contains(&name.to_lowercase().as_str())
 }
 
-/// Depth-first walk collecting project roots (canonical paths) into `found`.
-fn walk(dir: &Path, depth_left: usize, budget: &mut usize, found: &mut Vec<PathBuf>) {
+/// Visit a root and its visible subdirectories within the given depth and budget.
+pub(crate) fn walk_project_dirs(
+    dir: &Path,
+    depth_left: usize,
+    budget: &mut usize,
+    visit: &mut impl FnMut(&Path),
+) {
     if *budget == 0 {
         return;
     }
     *budget -= 1;
 
-    if dir.join(".cooldesk").join("cooldesk.json").is_file() {
-        found.push(dir.to_path_buf());
-        // Keep descending: a monorepo hub can own member projects in subfolders.
-    }
+    visit(dir);
     if depth_left == 0 {
         return;
     }
 
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
+        if *budget == 0 {
+            break;
+        }
         if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             continue;
         }
@@ -301,7 +306,7 @@ fn walk(dir: &Path, depth_left: usize, budget: &mut usize, found: &mut Vec<PathB
         if should_skip(name) {
             continue;
         }
-        walk(&entry.path(), depth_left - 1, budget, found);
+        walk_project_dirs(&entry.path(), depth_left - 1, budget, visit);
     }
 }
 
@@ -327,7 +332,11 @@ pub fn discover_projects(extra_roots: &[String], depth: usize) -> Value {
     let home = dirs_home();
     for root in &roots {
         let d = if Some(root) == home.as_ref() { 2 } else { depth };
-        walk(root, d, &mut budget, &mut found);
+        walk_project_dirs(root, d, &mut budget, &mut |dir| {
+            if dir.join(".cooldesk/cooldesk.json").is_file() {
+                found.push(dir.to_path_buf());
+            }
+        });
     }
 
     // Roots overlap by design (home contains ~/projects), so dedupe by resolved
@@ -429,7 +438,7 @@ fn relative_path(base: &Path, target: &Path) -> String {
 
 /// A project's git remote, the canonical fallback when a relative path doesn't
 /// resolve on someone else's machine. `None` when there is no remote.
-fn git_remote(root: &Path) -> Option<String> {
+pub(crate) fn git_remote(root: &Path) -> Option<String> {
     let out = crate::proc::command("git")
         .args(["config", "--get", "remote.origin.url"])
         .current_dir(root)

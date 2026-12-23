@@ -93,6 +93,10 @@ export function useSpotlightRuns(enabled) {
         const { invoke } = await import('@tauri-apps/api/core');
         const command = await invoke('take_terminal_run');
         if (!command || cancelled) return;
+        // The sidebar's shell mounts a moment after its window does.
+        for (let i = 0; i < 30 && typeof window.__cooldeskRunInTerminal !== 'function'; i++) {
+          await new Promise(done => setTimeout(done, 100));
+        }
         const host = window.__cooldeskRunInTerminal;
         if (typeof host === 'function') host({ command, label: command, here: true, fresh: true });
         else await runInTerminal({ command });

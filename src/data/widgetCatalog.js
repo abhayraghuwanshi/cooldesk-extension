@@ -97,19 +97,18 @@ function widgetBase() {
 // `fit`: { w, h } designed size — the widget scales its content to fill the
 // frame (glanceable widgets in Custom-layout cards; see base.css data-fit).
 // `center`: center the widget's content (start pages; base.css data-center).
-// `skin`: the Workflow board skin it sits on (boardSkins.js) — base.css
-// restyles the widget's tokens to match (data-skin there too).
-export function widgetEmbedUrl(id, theme, tint, { clear = false, fit = null, center = false, skin = null } = {}) {
+// A null theme means the extension supplies live CSS tokens after load.
+export function widgetEmbedUrl(id, theme, tint, { clear = false, fit = null, center = false } = {}) {
     const t = typeof tint === 'string' ? tint.replace(/^#/, '') : '';
     const tintParam = /^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(t) ? `&tint=${t}` : '';
     const embedParam = clear ? '&embed=host' : '';
     const fitParam = fit ? `&fitw=${Math.round(fit.w)}&fith=${Math.round(fit.h)}` : '';
     const centerParam = center ? '&center=1' : '';
-    const skinParam = typeof skin === 'string' && /^[a-z]+$/.test(skin) ? `&skin=${skin}` : '';
+    const themeParam = theme === null ? '' : `&theme=${theme === 'light' ? 'light' : 'dark'}`;
     // The app's UI language — widgets translate themselves (public/widgets/i18n.js).
     const lang = getLanguage();
     const langParam = lang && lang !== 'en' ? `&lang=${lang}` : '';
-    const query = `?theme=${theme === 'light' ? 'light' : 'dark'}${tintParam}${embedParam}${fitParam}${centerParam}${skinParam}${langParam}&v=${WIDGET_VERSION}`;
+    const query = `?v=${WIDGET_VERSION}${themeParam}${tintParam}${embedParam}${fitParam}${centerParam}${langParam}`;
     return new URL(`${id}.html${query}`, widgetBase()).href;
 }
 

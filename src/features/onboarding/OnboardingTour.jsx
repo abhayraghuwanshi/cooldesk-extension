@@ -1,4 +1,6 @@
-import { faArrowRight, faDiagramProject, faGear, faGripLines, faMagnifyingGlass, faTableColumns, faWindowMaximize } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faGear, faGripLines, faMagnifyingGlass, faTableColumns, faWindowMaximize } from '@fortawesome/free-solid-svg-icons';
+import KazeSetup from '#browser/setup';
+import { HAS_BROWSER } from '#browser/flag';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../../config/features';
@@ -8,6 +10,7 @@ import { ensureFontLoaded, fontFamilies, setAndSaveFontFamily } from '../../util
 import { IS_MAC, accelTokens, appKey } from '../../utils/platformKeys';
 import { onboardingWallpapers } from '../../shared/data/wallpapers';
 import { applyTheme } from '../../shared/data/themePresets';
+import { APP_NAME } from '../../shared/appName';
 // CSS is imported in App.jsx to avoid lazy-load preload issues
 
 /* ------------------------------------------------------------------ *
@@ -278,7 +281,6 @@ function StepDock({ isDesktop }) {
         <span className="ob-mock-search">Search anything…</span>
         <span className="ob-mock-btns">
           <span className="ob-mock-btn is-pulsing"><FontAwesomeIcon icon={faTableColumns} /></span>
-          <span className="ob-mock-btn"><FontAwesomeIcon icon={faDiagramProject} /></span>
           <span className="ob-mock-btn"><FontAwesomeIcon icon={faGear} /></span>
         </span>
       </div>
@@ -384,12 +386,20 @@ const ALL_STEPS = [
 
 const buildSteps = (isDesktop, extensionState) => ALL_STEPS.filter(s => {
   if (s.desktopOnly && !isDesktop) return false;
+  // Both show the full window's screen, which CoolDesk without the browser has not.
+  if (isDesktop && !HAS_BROWSER && (s.id === 'dock' || s.id === 'moves')) return false;
   // Don't spend a screen telling someone to install what they already have.
   if (s.id === 'extension' && extensionState !== 'missing') return false;
   return true;
 });
 
-export function OnboardingTour({
+export function OnboardingTour(props) {
+  return import.meta.env.VITE_STANDALONE_SURFACE === 'browser'
+    ? <KazeSetup {...props} />
+    : <WorkspaceOnboardingTour {...props} />;
+}
+
+function WorkspaceOnboardingTour({
   onComplete,
   onSkip,
   // Wallpaper lives in App state (it owns persistence + the body class), so the
@@ -618,7 +628,7 @@ export function OnboardingTour({
               className="ob-btn primary"
               onClick={() => { if (isLast) onComplete?.(); else setStepIndex(i => i + 1); }}
             >
-              {isLast ? 'Start using CoolDesk' : 'Next'}
+              {isLast ? `Start using ${APP_NAME}` : 'Next'}
               {!isLast && <FontAwesomeIcon icon={faArrowRight} />}
             </button>
           </div>

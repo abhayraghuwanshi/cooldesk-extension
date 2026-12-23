@@ -427,26 +427,13 @@
   }
 }
 
-/* Recent and Last Active Styles */
+/* Recent and Last Active Styles — the last-active app reads as a quiet
+   neutral highlight: no blue wash, no glow, no forever-pulsing border (it
+   kept the window repainting while idle). */
 .cooldesk-tab-card.last-active {
-  border-color: rgba(96, 165, 250, 0.5) !important;
-  background: rgba(59, 130, 246, 0.08) !important;
-  box-shadow: 0 0 15px rgba(59, 130, 246, 0.1);
-  animation: pulse-border 2s infinite;
-}
-
-@keyframes pulse-border {
-  0% {
-    border-color: rgba(96, 165, 250, 0.3);
-  }
-
-  50% {
-    border-color: rgba(96, 165, 250, 0.6);
-  }
-
-  100% {
-    border-color: rgba(96, 165, 250, 0.3);
-  }
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+  box-shadow: none;
 }
 
 .tab-recent-badge {

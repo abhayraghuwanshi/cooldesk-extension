@@ -156,11 +156,19 @@
 .preview-pane-code-wrap {
   flex: 1;
   min-height: 0;
-  display: flex;
   overflow: auto;
   font-family: 'SF Mono', 'Cascadia Code', Consolas, 'Fira Code', monospace;
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* As wide as the longest line, so the line numbers stay put however far the
+   code scrolls sideways. */
+.preview-pane-code-rows {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
 }
 
 .preview-pane-gutter {
@@ -170,11 +178,13 @@
   padding: 12px 0;
   text-align: right;
   user-select: none;
-  color: rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.015);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.4);
+  /* Opaque: the code scrolls underneath. */
+  background: var(--preview-gutter-bg, #14171d);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
   position: sticky;
   left: 0;
+  z-index: 1;
 }
 
 .preview-pane-gutter span {
@@ -281,6 +291,11 @@
   min-height: 0;
   padding: 16px;
   background: #000;
+}
+
+.preview-pane-video-wrap > .pv {
+  flex: 1;
+  align-self: stretch;
 }
 
 .preview-pane-video {

@@ -73,6 +73,84 @@
             opacity: 0.8;
         }
 
+        /* The collapsed bottom/top Dock gets a tiny wandering companion rather
+           than an anonymous white line. It stays inside the existing click
+           target; clicking or hovering it still opens the Dock. */
+        .pet {
+            display: none;
+        }
+
+        #handle.is-bar-handle .grip {
+            display: none;
+        }
+
+        #handle.is-bar-handle .pet {
+            position: relative;
+            display: grid;
+            width: 48px;
+            height: 25px;
+            place-items: center;
+            line-height: 1;
+            opacity: 0.72;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.48));
+        }
+
+        .pet-travel {
+            position: relative;
+            width: 48px;
+            height: 25px;
+            transform: translateX(var(--pet-x, -90px));
+            transition: transform 1.45s linear;
+        }
+
+        .pet-facing { width: 48px; height: 25px; }
+        .pet.is-facing-left .pet-facing { transform: scaleX(-1); }
+        .pet.is-turning .pet-facing { animation: cat-turn 300ms ease-in-out; }
+        .pet-svg { width: 48px; height: 25px; overflow: visible; }
+        .pet-svg .cat-body { fill: #d99245; transform-origin: 48px 21px; animation: cat-breathe 2.8s ease-in-out infinite; }
+        .pet-svg .cat-chest { fill: #f8e7cf; }
+        .pet-svg .cat-head { fill: #e3a65a; transform-origin: 76px 15px; animation: cat-look 5.5s ease-in-out infinite; }
+        .pet-svg .cat-ear { fill: #c9783f; transform-origin: center; animation: cat-ear 4.3s ease-in-out infinite; }
+        .pet-svg .cat-ear-inner { fill: #f2b6a0; }
+        .pet-svg .cat-tail { fill: none; stroke: #ca7d39; stroke-width: 5.2; stroke-linecap: round; transform-origin: 25px 19px; animation: cat-tail 2.1s ease-in-out infinite; }
+        .pet-svg .cat-leg { fill: #f4dcc3; transform-box: fill-box; transform-origin: 50% 0; }
+        .pet-svg .cat-leg-a { animation: cat-step-a 0.82s ease-in-out infinite paused; }
+        .pet-svg .cat-leg-b { animation: cat-step-b 0.82s ease-in-out infinite paused; }
+        .pet.is-walking .cat-leg { animation-play-state: running; }
+        .pet-svg .cat-eye { fill: #3d3027; }
+        .pet-svg .cat-nose { fill: #d87d78; }
+        .pet-svg .cat-whisker { stroke: rgba(255, 245, 231, 0.85); stroke-width: 0.7; stroke-linecap: round; }
+
+        @keyframes cat-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.035); } }
+        @keyframes cat-look { 0%, 72%, 100% { transform: rotate(0deg); } 80% { transform: rotate(-4deg); } 88% { transform: rotate(1deg); } }
+        @keyframes cat-ear { 0%, 70%, 100% { transform: rotate(0deg); } 76% { transform: rotate(-9deg); } 82% { transform: rotate(4deg); } }
+        @keyframes cat-tail { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(12deg); } }
+        @keyframes cat-step-a { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(10deg) translateY(-1px); } }
+        @keyframes cat-step-b { 0%, 100% { transform: rotate(10deg) translateY(-1px); } 50% { transform: rotate(0deg) translateY(0); } }
+        @keyframes cat-turn { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1px; } }
+
+        #handle.is-bar-handle .pet-travel::after {
+            content: '';
+            position: absolute;
+            bottom: 1px;
+            left: 9px;
+            width: 30px;
+            height: 3px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.36);
+            filter: blur(1px);
+            z-index: -1;
+        }
+
+        #handle.is-bar-handle:hover .pet {
+            opacity: 1;
+        }
+
+        #handle.is-bar-handle.has-update .pet {
+            filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.72));
+        }
+
+
         .grip span {
             display: none;
         }
@@ -137,6 +215,25 @@
     <div id="handle" title="Open CoolDesk">
         <div class="grip">
             <span></span><span></span><span></span>
+        </div>
+        <div class="pet" aria-hidden="true">
+            <div class="pet-travel"><div class="pet-facing"><svg class="pet-svg" viewBox="0 0 100 46" role="presentation">
+                <path class="cat-tail" d="M27 27c-13-2-17-14-10-20 4-3 8 0 5 4-3 4-2 8 7 9" />
+                <ellipse class="cat-body" cx="49" cy="25" rx="27" ry="13" />
+                <path class="cat-chest" d="M64 17c8 3 10 12 7 20H53c4-7 3-15 11-20z" />
+                <ellipse class="cat-leg cat-leg-a" cx="36" cy="34" rx="5.5" ry="9" />
+                <ellipse class="cat-leg cat-leg-b" cx="51" cy="34" rx="5.5" ry="9" />
+                <ellipse class="cat-leg cat-leg-b" cx="65" cy="34" rx="5.3" ry="9" />
+                <ellipse class="cat-leg cat-leg-a" cx="75" cy="34" rx="5.1" ry="9" />
+                <g class="cat-head">
+                    <circle fill="#e3a65a" cx="77" cy="16" r="12" />
+                    <path class="cat-ear" d="M68 10 70 1l7 8z" /><path class="cat-ear" d="M79 8 87 2l-1 10z" />
+                    <path class="cat-ear-inner" d="m70 8 1-4 3 5z" /><path class="cat-ear-inner" d="m83 8 3-3-1 5z" />
+                    <ellipse class="cat-eye" cx="80.5" cy="14" rx="1.35" ry="2" />
+                    <path class="cat-nose" d="m87 18 2.2 0-1.1 1.5z" />
+                    <path class="cat-whisker" d="M86 20 97 18M86 22l10 3" />
+                </g>
+            </svg></div></div>
         </div>
     </div>
     <script type="module" src="/src/app/handle-main.js"></script>

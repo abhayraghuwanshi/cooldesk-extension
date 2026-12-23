@@ -241,9 +241,9 @@ export default function AIModelsTab() {
             {/* LOCAL AI SECTION */}
             {isDesktopApp && (
                 <div style={{
-                    background: 'rgba(255,255,255,0.02)',
+                    background: 'var(--settings-surface, rgba(255,255,255,0.02))',
                     borderRadius: 16,
-                    border: '1px solid rgba(255,255,255,0.06)',
+                    border: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
                     overflow: 'hidden'
                 }}>
                     {/* Section Header */}
@@ -255,24 +255,24 @@ export default function AIModelsTab() {
                             alignItems: 'center',
                             gap: 12,
                             cursor: 'pointer',
-                            borderBottom: localAiExpanded ? '1px solid rgba(255,255,255,0.06)' : 'none'
+                            borderBottom: localAiExpanded ? '1px solid var(--settings-line, rgba(255,255,255,0.06))' : 'none'
                         }}
                     >
                         <div style={{
                             width: 40, height: 40, borderRadius: 12,
                             background: status?.modelLoaded
                                 ? 'linear-gradient(135deg, #22c55e, #16a34a)'
-                                : 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                                : '#3f3f46',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             color: '#fff'
                         }}>
                             <FontAwesomeIcon icon={faServer} />
                         </div>
                         <div style={{ flex: 1 }}>
-                            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#fff' }}>
+                            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--settings-text, #fff)' }}>
                                 Local AI Engine
                             </h3>
-                            <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                            <div style={{ fontSize: 12, color: 'var(--settings-muted, rgba(255,255,255,0.5))', marginTop: 2 }}>
                                 {!sidecarAvailable
                                     ? 'Desktop app required'
                                     : status?.modelLoaded
@@ -285,7 +285,7 @@ export default function AIModelsTab() {
                         <FontAwesomeIcon
                             icon={faChevronDown}
                             style={{
-                                color: '#9ca3af',
+                                color: 'var(--settings-muted, #9ca3af)',
                                 transition: 'transform 0.2s',
                                 transform: localAiExpanded ? 'rotate(180deg)' : 'rotate(0deg)'
                             }}
@@ -296,16 +296,16 @@ export default function AIModelsTab() {
                         <div style={{ padding: 20 }}>
                             {/* Sidecar not available message */}
                             {sidecarAvailable === null && (
-                                <div style={{ textAlign: 'center', padding: 32, color: 'rgba(255,255,255,0.5)' }}>
+                                <div style={{ textAlign: 'center', padding: 32, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>
                                     <FontAwesomeIcon icon={faCircleNotch} spin style={{ fontSize: 32, marginBottom: 16 }} />
                                     <p style={{ margin: 0, fontSize: 13 }}>Connecting to AI service...</p>
                                 </div>
                             )}
 
                             {sidecarAvailable === false && (
-                                <div style={{ textAlign: 'center', padding: 32, color: 'rgba(255,255,255,0.5)' }}>
+                                <div style={{ textAlign: 'center', padding: 32, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>
                                     <FontAwesomeIcon icon={faServer} style={{ fontSize: 48, marginBottom: 16, opacity: 0.3 }} />
-                                    <h4 style={{ margin: '0 0 8px 0', color: '#fff', fontWeight: 600 }}>Desktop App Required</h4>
+                                    <h4 style={{ margin: '0 0 8px 0', color: 'var(--settings-text, #fff)', fontWeight: 600 }}>Desktop App Required</h4>
                                     <p style={{ margin: 0, fontSize: 13 }}>
                                         Local AI models are only available in the CoolDesk desktop app.
                                         <br />
@@ -322,10 +322,10 @@ export default function AIModelsTab() {
                                             flex: 1, padding: 12, background: 'rgba(0,0,0,0.2)',
                                             borderRadius: 10, textAlign: 'center'
                                         }}>
-                                            <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>
+                                            <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--settings-text, #fff)' }}>
                                                 {modelList.filter(([, m]) => m.downloaded).length}
                                             </div>
-                                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Downloaded</div>
+                                            <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>Downloaded</div>
                                         </div>
                                         <div style={{
                                             flex: 1, padding: 12, background: 'rgba(0,0,0,0.2)',
@@ -334,16 +334,16 @@ export default function AIModelsTab() {
                                             <div style={{ fontSize: 20, fontWeight: 700, color: status?.modelLoaded ? '#4ade80' : '#fff' }}>
                                                 {status?.modelLoaded ? '1' : '0'}
                                             </div>
-                                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Active</div>
+                                            <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>Active</div>
                                         </div>
                                         <div style={{
                                             flex: 1, padding: 12, background: 'rgba(0,0,0,0.2)',
                                             borderRadius: 10, textAlign: 'center'
                                         }}>
-                                            <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>
+                                            <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--settings-text, #fff)' }}>
                                                 {modelList.length}
                                             </div>
-                                            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Available</div>
+                                            <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>Available</div>
                                         </div>
                                         {status?.modelLoaded && (
                                             <button
@@ -384,10 +384,10 @@ export default function AIModelsTab() {
                                                 <FontAwesomeIcon icon={faBolt} />
                                             </div>
                                             <div style={{ flex: 1 }}>
-                                                <div style={{ fontSize: 14, fontWeight: 600, color: '#fff' }}>
+                                                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--settings-text, #fff)' }}>
                                                     GPU Acceleration
                                                 </div>
-                                                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                                                <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>
                                                     {gpuEnabled ? `Offloading ${gpuLayers} layers to GPU` : 'Running on CPU only'}
                                                 </div>
                                             </div>
@@ -414,7 +414,7 @@ export default function AIModelsTab() {
                                         {gpuEnabled && (
                                             <div style={{ marginTop: 12 }}>
                                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                                                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
+                                                    <span style={{ fontSize: 12, color: 'var(--settings-muted, rgba(255,255,255,0.6))' }}>
                                                         <FontAwesomeIcon icon={faMicrochip} style={{ marginRight: 6 }} />
                                                         GPU Layers
                                                     </span>
@@ -441,12 +441,12 @@ export default function AIModelsTab() {
 
                                     {/* Models List */}
                                     <div>
-                                        <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.7)' }}>
+                                        <h4 style={{ margin: '0 0 12px 0', fontSize: 13, fontWeight: 600, color: 'var(--settings-muted, rgba(255,255,255,0.7))' }}>
                                             Available Models
                                         </h4>
 
                                         {loading ? (
-                                            <div style={{ textAlign: 'center', padding: 24, color: 'rgba(255,255,255,0.5)' }}>
+                                            <div style={{ textAlign: 'center', padding: 24, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>
                                                 <FontAwesomeIcon icon={faCircleNotch} spin style={{ fontSize: 20 }} />
                                             </div>
                                         ) : (
@@ -476,13 +476,13 @@ export default function AIModelsTab() {
             {/* Info Section */}
             <div style={{
                 padding: 16,
-                background: 'rgba(139, 92, 246, 0.08)',
+                background: 'rgba(255, 255, 255, 0.08)',
                 borderRadius: 12,
-                border: '1px solid rgba(139, 92, 246, 0.15)',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
                 fontSize: 13,
-                color: 'rgba(255,255,255,0.7)'
+                color: 'var(--settings-muted, rgba(255,255,255,0.7))'
             }}>
-                <strong style={{ color: '#a78bfa' }}>Local AI Features:</strong>
+                <strong style={{ color: '#e4e4e7' }}>Local AI Features:</strong>
                 <ul style={{ margin: '8px 0 0 0', paddingLeft: 20, lineHeight: 1.6 }}>
                     <li><strong>Private:</strong> All processing happens on your device - no data sent to cloud</li>
                     <li><strong>Offline:</strong> Works without internet connection once model is downloaded</li>
@@ -591,11 +591,11 @@ function CloudAISection({ sidecarAvailable }) {
 
     return (
         <div style={{
-            background: 'rgba(255,255,255,0.02)',
+            background: 'var(--settings-surface, rgba(255,255,255,0.02))',
             borderRadius: 16,
             border: isConfigured
-                ? '1px solid rgba(139, 92, 246, 0.3)'
-                : '1px solid rgba(255,255,255,0.06)',
+                ? '1px solid rgba(255, 255, 255, 0.3)'
+                : '1px solid var(--settings-line, rgba(255,255,255,0.06))',
             overflow: 'hidden',
         }}>
             {/* Header (collapsible) */}
@@ -605,13 +605,13 @@ function CloudAISection({ sidecarAvailable }) {
                     padding: '16px 20px',
                     display: 'flex', alignItems: 'center', gap: 12,
                     cursor: 'pointer',
-                    borderBottom: expanded ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                    borderBottom: expanded ? '1px solid var(--settings-line, rgba(255,255,255,0.06))' : 'none',
                 }}
             >
                 <div style={{
                     width: 40, height: 40, borderRadius: 12,
                     background: isConfigured
-                        ? 'linear-gradient(135deg, #8b5cf6, #6366f1)'
+                        ? '#3f3f46'
                         : 'linear-gradient(135deg, #4b5563, #374151)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     color: '#fff', transition: 'background 0.3s', flexShrink: 0,
@@ -619,8 +619,8 @@ function CloudAISection({ sidecarAvailable }) {
                     <FontAwesomeIcon icon={faCloud} />
                 </div>
                 <div style={{ flex: 1 }}>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#fff' }}>Cloud AI</h3>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--settings-text, #fff)' }}>Cloud AI</h3>
+                    <div style={{ fontSize: 12, color: 'var(--settings-muted, rgba(255,255,255,0.5))', marginTop: 2 }}>
                         {isConfigured
                             ? `${{ openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' }[configStatus.provider] || configStatus.provider} · ${configStatus.model} · ${configStatus.apiKeyMasked}`
                             : 'Connect OpenAI, Anthropic, or Gemini for smarter AI'}
@@ -629,7 +629,7 @@ function CloudAISection({ sidecarAvailable }) {
                 {isConfigured && (
                     <span style={{
                         fontSize: 10, padding: '3px 8px', borderRadius: 6,
-                        background: 'rgba(139,92,246,0.2)', color: '#c4b5fd',
+                        background: 'rgba(255, 255, 255, 0.2)', color: '#e4e4e7',
                         marginRight: 8,
                     }}>
                         CONFIGURED
@@ -638,7 +638,7 @@ function CloudAISection({ sidecarAvailable }) {
                 <FontAwesomeIcon
                     icon={faChevronDown}
                     style={{
-                        color: '#9ca3af', transition: 'transform 0.2s',
+                        color: 'var(--settings-muted, #9ca3af)', transition: 'transform 0.2s',
                         transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
                     }}
                 />
@@ -649,7 +649,7 @@ function CloudAISection({ sidecarAvailable }) {
                     {/* Provider + Model */}
                     <div style={{ display: 'flex', gap: 12 }}>
                         <div style={{ flex: 1 }}>
-                            <label style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.45)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            <label style={{ display: 'block', fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.45))', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                                 Provider
                             </label>
                             <select
@@ -667,7 +667,7 @@ function CloudAISection({ sidecarAvailable }) {
                             </select>
                         </div>
                         <div style={{ flex: 2 }}>
-                            <label style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.45)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            <label style={{ display: 'block', fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.45))', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                                 Model
                             </label>
                             <select
@@ -684,9 +684,9 @@ function CloudAISection({ sidecarAvailable }) {
 
                     {/* API Key */}
                     <div>
-                        <label style={{ display: 'block', fontSize: 11, color: 'rgba(255,255,255,0.45)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        <label style={{ display: 'block', fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.45))', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                             <FontAwesomeIcon icon={faKey} style={{ marginRight: 5 }} />
-                            API Key {isConfigured && <span style={{ color: 'rgba(255,255,255,0.25)', textTransform: 'none' }}>— leave blank to keep current</span>}
+                            API Key {isConfigured && <span style={{ color: 'var(--settings-muted, rgba(255,255,255,0.25))', textTransform: 'none' }}>— leave blank to keep current</span>}
                         </label>
                         <div style={{ position: 'relative' }}>
                             <input
@@ -696,15 +696,15 @@ function CloudAISection({ sidecarAvailable }) {
                                 placeholder={isConfigured ? configStatus.apiKeyMasked : (provider === 'anthropic' ? 'sk-ant-...' : 'sk-...')}
                                 style={{
                                     width: '100%', padding: '8px 36px 8px 10px', borderRadius: 8,
-                                    background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
-                                    color: '#fff', fontSize: 13, outline: 'none', boxSizing: 'border-box',
+                                    background: 'rgba(0,0,0,0.3)', border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                    color: 'var(--settings-text, #fff)', fontSize: 13, outline: 'none', boxSizing: 'border-box',
                                 }}
                             />
                             <button
                                 onClick={() => setShowKey(v => !v)}
                                 style={{
                                     position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-                                    background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)',
+                                    background: 'none', border: 'none', color: 'var(--settings-muted, rgba(255,255,255,0.35))',
                                     cursor: 'pointer', padding: 4, fontSize: 12,
                                 }}
                             >
@@ -720,7 +720,7 @@ function CloudAISection({ sidecarAvailable }) {
                             disabled={saving || (!apiKey.trim() && !isConfigured)}
                             style={{
                                 padding: '8px 18px', borderRadius: 8, border: 'none',
-                                background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                                background: '#3f3f46',
                                 color: '#fff', fontSize: 13, fontWeight: 500, cursor: 'pointer',
                                 opacity: (saving || (!apiKey.trim() && !isConfigured)) ? 0.45 : 1,
                                 display: 'flex', alignItems: 'center', gap: 6,
@@ -737,9 +737,9 @@ function CloudAISection({ sidecarAvailable }) {
                                 disabled={testing}
                                 style={{
                                     padding: '8px 14px', borderRadius: 8,
-                                    border: '1px solid rgba(255,255,255,0.12)',
-                                    background: 'rgba(255,255,255,0.04)',
-                                    color: '#fff', fontSize: 13, cursor: 'pointer',
+                                    border: '1px solid var(--settings-line, rgba(255,255,255,0.12))',
+                                    background: 'var(--settings-surface, rgba(255,255,255,0.04))',
+                                    color: 'var(--settings-text, #fff)', fontSize: 13, cursor: 'pointer',
                                     display: 'flex', alignItems: 'center', gap: 6,
                                 }}
                             >
@@ -770,14 +770,14 @@ function CloudAISection({ sidecarAvailable }) {
                     {!isConfigured && (
                         <div style={{
                             padding: '10px 12px', borderRadius: 8, fontSize: 12,
-                            background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.12)',
-                            color: 'rgba(255,255,255,0.45)', lineHeight: 1.55,
+                            background: 'rgba(255, 255, 255, 0.06)', border: '1px solid rgba(255, 255, 255, 0.12)',
+                            color: 'var(--settings-muted, rgba(255,255,255,0.45))', lineHeight: 1.55,
                         }}>
                             Get your key from{' '}
-                            <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ color: '#818cf8' }}>
+                            <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ color: '#e4e4e7' }}>
                                 platform.openai.com
                             </a>{' '}(OpenAI) or{' '}
-                            <a href="https://console.anthropic.com/account/keys" target="_blank" rel="noreferrer" style={{ color: '#818cf8' }}>
+                            <a href="https://console.anthropic.com/account/keys" target="_blank" rel="noreferrer" style={{ color: '#e4e4e7' }}>
                                 console.anthropic.com
                             </a>{' '}(Anthropic). Keys are stored locally on your device.
                         </div>
@@ -797,7 +797,7 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
     const getQualityColor = (quality) => {
         switch (quality?.toLowerCase()) {
             case 'high': return '#22c55e';
-            case 'good': return '#3b82f6';
+            case 'good': return '#d4d4d8';
             case 'basic': return '#f59e0b';
             default: return '#9ca3af';
         }
@@ -808,7 +808,7 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
             padding: 14,
             background: isLoaded ? 'rgba(34, 197, 94, 0.08)' : 'rgba(255,255,255,0.02)',
             borderRadius: 12,
-            border: isLoaded ? '1px solid rgba(34, 197, 94, 0.25)' : '1px solid rgba(255,255,255,0.04)',
+            border: isLoaded ? '1px solid rgba(34, 197, 94, 0.25)' : '1px solid var(--settings-line, rgba(255,255,255,0.04))',
             transition: 'all 0.2s'
         }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
@@ -818,7 +818,7 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                     background: isLoaded
                         ? 'linear-gradient(135deg, #22c55e, #16a34a)'
                         : model.downloaded
-                            ? 'linear-gradient(135deg, #3b82f6, #6366f1)'
+                            ? '#3f3f46'
                             : 'rgba(255,255,255,0.08)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     color: '#fff', fontSize: 16, flexShrink: 0
@@ -829,7 +829,7 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                 {/* Info */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 600, color: '#fff', fontSize: 13 }}>
+                        <span style={{ fontWeight: 600, color: 'var(--settings-text, #fff)', fontSize: 13 }}>
                             {model.name}
                         </span>
                         {isLoaded && (
@@ -849,11 +849,11 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                         </span>
                     </div>
 
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>
+                    <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.5))', marginBottom: 6 }}>
                         {model.description}
                     </div>
 
-                    <div style={{ display: 'flex', gap: 12, fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>
+                    <div style={{ display: 'flex', gap: 12, fontSize: 10, color: 'var(--settings-muted, rgba(255,255,255,0.4))' }}>
                         <span>Size: {model.size}</span>
                         <span>RAM: {model.ram}</span>
                         <span>Speed: {model.speed}</span>
@@ -864,17 +864,17 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                         <div style={{ marginTop: 8 }}>
                             <div style={{
                                 height: 3, borderRadius: 2,
-                                background: 'rgba(255,255,255,0.1)',
+                                background: 'var(--settings-hover, rgba(255,255,255,0.1))',
                                 overflow: 'hidden'
                             }}>
                                 <div style={{
                                     height: '100%', borderRadius: 2,
-                                    background: 'linear-gradient(90deg, #3b82f6, #8b5cf6)',
+                                    background: '#d4d4d8',
                                     width: `${downloadProgress}%`,
                                     transition: 'width 0.3s'
                                 }} />
                             </div>
-                            <div style={{ fontSize: 10, color: '#60a5fa', marginTop: 3 }}>
+                            <div style={{ fontSize: 10, color: '#e4e4e7', marginTop: 3 }}>
                                 Downloading... {downloadProgress}%
                             </div>
                         </div>
@@ -891,7 +891,7 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                                 padding: '8px 12px',
                                 borderRadius: 8,
                                 border: 'none',
-                                background: 'linear-gradient(135deg, #3b82f6, #6366f1)',
+                                background: '#3f3f46',
                                 color: '#fff',
                                 fontSize: 11,
                                 fontWeight: 500,
@@ -925,8 +925,8 @@ function ModelCard({ filename, model, isLoaded, isLoading, downloadProgress, onD
                             style={{
                                 padding: '8px 12px',
                                 borderRadius: 8,
-                                border: '1px solid rgba(255,255,255,0.12)',
-                                background: 'rgba(255,255,255,0.04)',
+                                border: '1px solid var(--settings-line, rgba(255,255,255,0.12))',
+                                background: 'var(--settings-surface, rgba(255,255,255,0.04))',
                                 color: '#fff',
                                 fontSize: 11,
                                 fontWeight: 500,

@@ -1,4 +1,26 @@
 import { SIDECAR_HTTP, SIDECAR_WS } from '../shared/config/sidecar.js';
+
+export const NEW_TAB_HOSTS = {
+  desktop: { label: 'CoolDesk', port: 4545 },
+  sidebar: { label: 'CoolDesk Sidebar', port: 4546 },
+  dock: { label: 'CoolDesk Dock', port: 4547 },
+  // The Spotlight-only app (scripts/tauri-variants.mjs). Its agent reads open
+  // tabs through this sidecar's MCP tools, so it needs live tabs like the rest.
+  spotlight: { label: 'CoolDesk Spotlight', port: 4549 },
+};
+
+function applySyncConfig(stored) {
+  syncConfig = { ...DEFAULT_SYNC_CONFIG, ...stored };
+  if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
+    syncConfig.hostUrl = SIDECAR_HTTP;
+    syncConfig.websocketUrl = SIDECAR_WS;
+  } else if (globalThis.chrome?.runtime?.id) {
+    const target = Object.hasOwn(NEW_TAB_HOSTS, syncConfig.hostApp) ? syncConfig.hostApp : 'desktop';
+    const host = `127.0.0.1:${NEW_TAB_HOSTS[target].port}`;
+    Object.assign(syncConfig, { hostApp: target, hostUrl: `http://${host}`, websocketUrl: `ws://${host}` });
+  }
+  hostAvailable = null;
+}
 /**
  * Sync Configuration Service
  * Controls localhost HTTP sync functionality for the extension
@@ -32,7 +54,7 @@ export async function loadSyncConfig() {
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       const stored = await chrome.storage.local.get(['syncConfig']);
       if (stored.syncConfig && typeof stored.syncConfig === 'object') {
-        syncConfig = { ...DEFAULT_SYNC_CONFIG, ...stored.syncConfig };
+        applySyncConfig(stored.syncConfig);
       }
     }
   } catch (error) {
@@ -46,7 +68,7 @@ export async function loadSyncConfig() {
  */
 export async function saveSyncConfig(newConfig) {
   try {
-    syncConfig = { ...syncConfig, ...newConfig };
+    applySyncConfig({ ...syncConfig, ...newConfig });
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       await chrome.storage.local.set({ syncConfig });
     }
@@ -154,6 +176,9 @@ export async function toggleHostSync(enabled = true) {
 
 // Initialize config on import
 loadSyncConfig();
+globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && changes.syncConfig) applySyncConfig(changes.syncConfig.newValue);
+});
 
 /**
  * Detect browser type from user agent

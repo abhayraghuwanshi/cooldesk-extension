@@ -1,5 +1,5 @@
 import { marked } from 'marked';
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 
 /**
  * Render an agent's markdown reply.
@@ -14,8 +14,11 @@ import { useMemo } from 'react';
  * become the elements enumerated below — there is no path from model output
  * to raw HTML.
  *
- * Links open in the real browser rather than navigating the launcher.
+ * Links open in the real browser rather than navigating the launcher, unless
+ * the host passes `onOpenLink` (CoolDesk Browse opens them as its own tabs).
  */
+
+const LinkHandler = createContext(null);
 
 const openExternal = (e, href) => {
   e.preventDefault();
@@ -27,6 +30,7 @@ const openExternal = (e, href) => {
 
 /** Inline tokens: bold, italics, code, links, line breaks. */
 function Inline({ tokens }) {
+  const onOpenLink = useContext(LinkHandler);
   if (!tokens) return null;
   return tokens.map((t, i) => {
     switch (t.type) {
@@ -50,7 +54,12 @@ function Inline({ tokens }) {
             href={t.href}
             className="agent-md-link"
             title={t.href}
-            onClick={(e) => openExternal(e, t.href)}
+            onClick={(e) => {
+              if (!onOpenLink) { openExternal(e, t.href); return; }
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenLink(t.href);
+            }}
           >
             <Inline tokens={t.tokens} />
           </a>
@@ -112,7 +121,7 @@ function Block({ tokens }) {
   });
 }
 
-export function AgentMarkdown({ text }) {
+export function AgentMarkdown({ text, onOpenLink = null }) {
   const tokens = useMemo(() => {
     if (!text) return [];
     try {
@@ -123,5 +132,9 @@ export function AgentMarkdown({ text }) {
   }, [text]);
 
   if (tokens === null) return <div className="agent-md-plain">{text}</div>;
-  return <div className="agent-md"><Block tokens={tokens} /></div>;
+  return (
+    <LinkHandler.Provider value={onOpenLink}>
+      <div className="agent-md"><Block tokens={tokens} /></div>
+    </LinkHandler.Provider>
+  );
 }

@@ -64,20 +64,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-golden-honey input, 
-.bg-golden-honey select, 
-.bg-golden-honey textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) input, 
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) select, 
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) textarea {
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-golden-honey input:focus, 
-.bg-golden-honey select:focus, 
-.bg-golden-honey textarea:focus {
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) input:where(:focus), 
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) select:where(:focus), 
+:is(html:where(.bg-golden-honey), html :where(.bg-golden-honey)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.1);
 }
 
 /* Navigation styles */

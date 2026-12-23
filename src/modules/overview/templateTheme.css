@@ -1,0 +1,283 @@
+/* One scope for the board, stage, columns and any extra pieces. Named looks
+   supply the --sk-* variables below. Plain layouts follow the user's app theme. */
+:where(.template-theme, .cz-look-swatch) {
+    --sk-mode: dark;
+    --sk-ink: var(--text-primary, var(--text, #fafafa));
+    --sk-dim: var(--text-secondary, #a1a1aa);
+    --sk-accent: var(--accent-primary, #7cb3ff);
+    --sk-on: #101218;
+    --sk-text: var(--font-family-base, system-ui, sans-serif);
+    --sk-display: var(--sk-text);
+    --sk-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sk-glass: var(--glass-fill, rgba(24, 24, 26, .5));
+    --sk-line: color-mix(in srgb, var(--sk-ink) 15%, transparent);
+    --sk-radius: 24px;
+    --sk-pill: 999px;
+    --sk-shadow: var(--glass-shadow, none);
+    --sk-glow: none;
+    --sk-bw: 1px;
+    --sk-wt: 700;
+    --sk-ls: -.02em;
+}
+.bg-white-cred .template-theme:not([data-skin], [data-design^="design-"], [data-design="fun-terminal"], [data-design="fun-night"], [data-design="fun-scrapbook"]),
+.template-theme:is([data-skin="paper"], [data-skin="notebook"], [data-skin="sakura"], [data-skin="brutal"], [data-skin="clay"]),
+.template-theme:is([data-design="fun-paper"], [data-design="design-swiss"], [data-design="design-bauhaus"], [data-design="design-brutalist"], [data-design="design-ink"], [data-design="design-retro"], [data-design="design-receipt"], [data-design="design-boarding"]) {
+    --sk-mode: light;
+    --sk-base: #fafafa;
+    --sk-good: #157343;
+    --sk-bad: #bd2525;
+}
+
+/* ════ Looks (looks.js): any board or start page wears a skin ════
+   Every skin also defines a few tokens, so pieces that exist on both boards
+   and start pages (time, greeting, search bar, shortcut tiles, glass
+   sections) pick up its ink, fonts and material without per-skin rules:
+     --sk-ink / --sk-dim / --sk-accent / --sk-on (text on accent)
+     --sk-display (time, greeting) / --sk-text (everything else)
+     --sk-glass / --sk-line / --sk-bw (border width) / --sk-radius / --sk-pill
+     --sk-shadow / --sk-glow (big-type text-shadow) / --sk-wt / --sk-ls */
+:where(.template-theme, .cz-look-swatch)[data-skin] {
+  --sk-sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+  --sk-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sk-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sk-hand: "Marker Felt", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  --sk-display: var(--sk-sans);
+  --sk-text: var(--sk-sans);
+  --sk-on: #000;
+  --sk-bw: 1px;
+  --sk-pill: 999px;
+  --sk-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.55);
+  --sk-glow: none;
+  --sk-wt: 700;
+  --sk-ls: -0.04em;
+}
+:where(.template-theme, .cz-look-swatch)[data-skin="ide"] { --sk-ink: #d4d4d4; --sk-dim: #8b8f98; --sk-accent: #3b8eea; --sk-on: #fff; --sk-display: var(--sk-mono); --sk-glass: rgba(25, 26, 31, 0.92); --sk-line: #2d2f36; --sk-radius: 6px; --sk-pill: 6px; --sk-wt: 600; --sk-ls: -0.03em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="devtools"] { --sk-ink: #e8eaed; --sk-dim: #9aa0a6; --sk-accent: #8ab4f8; --sk-display: var(--sk-mono); --sk-glass: #242528; --sk-line: #3c4043; --sk-radius: 2px; --sk-pill: 2px; --sk-wt: 600; --sk-ls: -0.03em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="mission"] { --sk-ink: #c4ffe6; --sk-dim: rgba(93, 255, 179, 0.62); --sk-accent: #5dffb3; --sk-display: var(--sk-mono); --sk-text: var(--sk-mono); --sk-glass: rgba(0, 22, 15, 0.62); --sk-line: rgba(64, 255, 170, 0.32); --sk-radius: 0px; --sk-pill: 0; --sk-glow: 0 0 22px rgba(93, 255, 179, 0.55); --sk-wt: 500; --sk-ls: -0.02em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="dash"] { --sk-ink: #eef1ff; --sk-dim: rgba(200, 210, 255, 0.62); --sk-accent: #7c95ff; --sk-on: #fff; --sk-glass: rgba(16, 22, 42, 0.86); --sk-line: rgba(130, 150, 255, 0.18); --sk-radius: 14px; }
+:where(.template-theme, .cz-look-swatch)[data-skin="library"] { --sk-ink: #f1e6cc; --sk-dim: #c8b88f; --sk-accent: #e3c98a; --sk-display: var(--sk-serif); --sk-text: var(--sk-serif); --sk-glass: rgba(30, 22, 15, 0.86); --sk-line: rgba(212, 175, 95, 0.42); --sk-radius: 4px; --sk-pill: 4px; --sk-wt: 500; --sk-ls: -0.01em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="planner"] { --sk-ink: #f2f4fa; --sk-dim: rgba(220, 226, 240, 0.62); --sk-accent: #6c8cff; --sk-on: #fff; --sk-glass: rgba(255, 255, 255, 0.07); --sk-line: rgba(255, 255, 255, 0.12); --sk-radius: 12px; }
+:where(.template-theme, .cz-look-swatch)[data-skin="notebook"] { --sk-ink: #1f2a44; --sk-dim: rgba(31, 42, 68, 0.62); --sk-accent: #2b4a8b; --sk-on: #fff; --sk-display: var(--sk-hand); --sk-glass: #fffefa; --sk-line: rgba(43, 74, 139, 0.22); --sk-radius: 4px; --sk-pill: 4px; --sk-shadow: 0 10px 22px -12px rgba(60, 50, 30, 0.45); --sk-wt: 400; --sk-ls: 0; }
+:where(.template-theme, .cz-look-swatch)[data-skin="terminal"] { --sk-ink: #ffd59a; --sk-dim: #ff9f1c; --sk-accent: #ff9f1c; --sk-display: var(--sk-mono); --sk-text: var(--sk-mono); --sk-glass: #060606; --sk-line: rgba(255, 159, 28, 0.42); --sk-radius: 0px; --sk-pill: 0; --sk-wt: 600; --sk-ls: -0.03em; --sk-shadow: none; }
+:where(.template-theme, .cz-look-swatch)[data-skin="paper"] { --sk-ink: #2d2820; --sk-dim: rgba(45, 40, 32, 0.62); --sk-accent: #b3261e; --sk-on: #fff; --sk-display: var(--sk-serif); --sk-text: var(--sk-serif); --sk-glass: #fbf8f1; --sk-line: rgba(45, 40, 32, 0.18); --sk-radius: 2px; --sk-pill: 2px; --sk-shadow: 0 22px 34px -22px rgba(70, 50, 20, 0.5); --sk-wt: 400; --sk-ls: -0.02em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="canvas"] { --sk-ink: #e6e6e6; --sk-dim: rgba(255, 255, 255, 0.52); --sk-accent: #0d99ff; --sk-on: #fff; --sk-glass: #2a2a2a; --sk-line: #3a3a3a; --sk-radius: 4px; --sk-pill: 6px; }
+:where(.template-theme, .cz-look-swatch)[data-skin="dawn"] { --sk-ink: #fff5ee; --sk-dim: rgba(255, 236, 225, 0.78); --sk-accent: #ffb38a; --sk-on: #3a1530; --sk-glass: rgba(60, 25, 60, 0.35); --sk-line: rgba(255, 225, 205, 0.26); --sk-radius: 24px; --sk-glow: 0 2px 34px rgba(255, 170, 120, 0.55); }
+:where(.template-theme, .cz-look-swatch)[data-skin="dusk"] { --sk-ink: #efe8ff; --sk-dim: rgba(220, 210, 255, 0.66); --sk-accent: #b49bff; --sk-glass: rgba(16, 12, 38, 0.55); --sk-line: rgba(180, 160, 255, 0.2); --sk-radius: 18px; --sk-glow: 0 0 34px rgba(155, 123, 255, 0.55); }
+:where(.template-theme, .cz-look-swatch)[data-skin="mono"] { --sk-ink: #fff; --sk-dim: rgba(255, 255, 255, 0.5); --sk-accent: #fff; --sk-display: "Helvetica Neue", Helvetica, Arial, sans-serif; --sk-text: "Helvetica Neue", Helvetica, Arial, sans-serif; --sk-glass: #0d0d0d; --sk-line: rgba(255, 255, 255, 0.2); --sk-radius: 0px; --sk-pill: 0; --sk-shadow: none; --sk-wt: 500; --sk-ls: -0.06em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="noir"] { --sk-ink: #f2f2f2; --sk-dim: rgba(242, 242, 242, 0.52); --sk-accent: #e63946; --sk-on: #fff; --sk-display: var(--sk-serif); --sk-glass: rgba(10, 10, 10, 0.78); --sk-line: rgba(255, 255, 255, 0.1); --sk-radius: 2px; --sk-pill: 2px; --sk-wt: 400; --sk-ls: -0.03em; --sk-glow: 0 0 40px rgba(0, 0, 0, 0.9); }
+:where(.template-theme, .cz-look-swatch)[data-skin="sakura"] { --sk-ink: #5a2a3a; --sk-dim: rgba(90, 42, 58, 0.62); --sk-accent: #e0577f; --sk-on: #fff; --sk-display: var(--sk-serif); --sk-glass: rgba(255, 255, 255, 0.72); --sk-line: rgba(255, 255, 255, 0.95); --sk-radius: 22px; --sk-shadow: 0 20px 40px -24px rgba(194, 65, 107, 0.45); --sk-wt: 400; --sk-ls: -0.02em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="ocean"] { --sk-ink: #e6fffb; --sk-dim: rgba(170, 240, 232, 0.68); --sk-accent: #3fe0d0; --sk-glass: rgba(6, 40, 56, 0.5); --sk-line: rgba(95, 240, 224, 0.2); --sk-radius: 20px; --sk-glow: 0 0 36px rgba(63, 224, 208, 0.4); --sk-wt: 200; --sk-ls: -0.03em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="forest"] { --sk-ink: #eef3dc; --sk-dim: rgba(217, 232, 168, 0.66); --sk-accent: #c8e07a; --sk-display: var(--sk-serif); --sk-text: var(--sk-serif); --sk-glass: rgba(18, 30, 16, 0.62); --sk-line: rgba(217, 232, 168, 0.16); --sk-radius: 14px; --sk-wt: 400; --sk-ls: -0.02em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="vapor"] { --sk-ink: #fff; --sk-dim: #5ef2ff; --sk-accent: #ff4fa3; --sk-on: #fff; --sk-glass: rgba(40, 10, 70, 0.55); --sk-line: rgba(94, 242, 255, 0.42); --sk-radius: 6px; --sk-pill: 6px; --sk-glow: 4px 4px 0 #ff4fa3, -2px -2px 0 #5ef2ff; --sk-wt: 800; --sk-ls: -0.03em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="brutal"] { --sk-ink: #000; --sk-dim: #222; --sk-accent: #ffe600; --sk-display: "Arial Black", "Helvetica Neue", Arial, sans-serif; --sk-text: "Helvetica Neue", Arial, sans-serif; --sk-glass: #fff; --sk-line: #000; --sk-bw: 2.5px; --sk-radius: 0px; --sk-pill: 0; --sk-shadow: 6px 6px 0 #000; --sk-wt: 900; --sk-ls: -0.05em; }
+:where(.template-theme, .cz-look-swatch)[data-skin="clay"] { --sk-ink: #4a3f35; --sk-dim: rgba(74, 63, 53, 0.62); --sk-accent: #e07a4f; --sk-on: #fff; --sk-glass: #efe7dc; --sk-line: transparent; --sk-radius: 28px; --sk-shadow: 10px 10px 24px #cfc4b6, -10px -10px 24px #fffaf2; --sk-wt: 700; }
+
+/* Designs with their own artwork also define the palette for added pieces. */
+[data-design="fun-terminal"] {
+    --sk-ink: #3dff8f; --sk-dim: rgba(61,255,143,.72); --sk-accent: var(--sk-ink);
+    --sk-glass: rgba(2,10,5,.94); --sk-line: rgba(61,255,143,.28);
+    --sk-text: var(--sk-mono); --sk-radius: 14px; --sk-pill: 4px;
+}
+[data-design="fun-night"] { --sk-ink: #f4f5ff; --sk-dim: #b5bddd; --sk-accent: #b7caff; --sk-glass: #10172ddb; }
+[data-design="fun-scrapbook"] { --sk-text: 'Marker Felt', 'Segoe Print', cursive; --sk-radius: 6px; --sk-accent: #ffdb90; --sk-ink: #fff9ef; --sk-dim: #e6d9cc; --sk-glass: #30271fe6; }
+[data-design="fun-paper"], [data-design="design-ink"], [data-design="design-receipt"], [data-design="design-boarding"] {
+    --sk-ink: #1c1a16; --sk-dim: #655e55; --sk-accent: #ad2c22; --sk-on: white;
+    --sk-glass: #f4efe4; --sk-text: 'Iowan Old Style', Georgia, serif; --sk-radius: 3px;
+}
+[data-design="design-ink"] { --sk-text: 'Hiragino Mincho ProN', 'Yu Mincho', serif; }
+[data-design="design-receipt"], [data-design="design-boarding"] { --sk-text: var(--sk-mono); }
+[data-design^="design-"] { --sk-pill: var(--sk-radius); }
+[data-design="design-swiss"], [data-design="design-bauhaus"], [data-design="design-brutalist"] {
+    --sk-ink: #111; --sk-dim: #555; --sk-accent: #e3262f; --sk-on: white;
+    --sk-glass: #f1eee6; --sk-text: 'Helvetica Neue', Helvetica, Arial, sans-serif; --sk-radius: 0px;
+}
+[data-design="design-bauhaus"] { --sk-text: Futura, 'Avenir Next', sans-serif; --sk-accent: #d7263d; }
+[data-design="design-brutalist"] { --sk-glass: white; --sk-line: black; --sk-bw: 3px; --sk-shadow: 8px 8px black; --sk-accent: #ff0; --sk-on: black; }
+[data-design="design-retro"] { --sk-ink: black; --sk-dim: #333; --sk-accent: navy; --sk-on: white; --sk-glass: silver; --sk-radius: 0px; --sk-text: Tahoma, sans-serif; }
+[data-design="design-chalk"] { --sk-ink: #fffef2; --sk-dim: #d5e4da; --sk-accent: #ffe88f; --sk-glass: #24392c; --sk-text: Chalkduster, 'Chalkboard SE', cursive; }
+[data-design="design-blueprint"], [data-design="design-tree"], [data-design="design-coderain"], [data-design="design-binary"], [data-design="design-flip"], [data-design="design-wordclock"] {
+    --sk-text: var(--sk-mono); --sk-glass: #191d26; --sk-ink: #f4f4f5; --sk-dim: #acb4c5; --sk-accent: #92cfff; --sk-radius: 6px;
+}
+[data-design="design-blueprint"] { --sk-glass: #154e8a; --sk-line: #ffffffaa; --sk-radius: 0px; }
+[data-design="design-tree"] { --sk-glass: #1e1e2e; --sk-ink: #cdd6f4; --sk-accent: #a6e3a1; }
+[data-design="design-coderain"] { --sk-glass: #001208; --sk-ink: #71ff9a; --sk-accent: #24ff66; --sk-dim: #58c878; }
+[data-design="design-neon"], [data-design="design-synthwave"] { --sk-glass: #19092c; --sk-ink: #eafcff; --sk-dim: #ffe6fb; --sk-accent: #5ef2ff; --sk-line: #ff4fa3; --sk-glow: 0 0 12px #ff4fa3; }
+[data-design="design-sky"], [data-design="design-aurora"], [data-design="design-analog"], [data-design="design-progress"] {
+    --sk-ink: white; --sk-dim: #d5def5; --sk-accent: #abdfff; --sk-glass: #11182ccc;
+}
+[data-design="design-sky"] { --sk-accent: #ffd166; }
+
+/* Widget API. Resolve these on the template, never on an individual tile. */
+.template-theme {
+    display: contents;
+    --fg: var(--sk-ink);
+    --muted: var(--sk-dim);
+    --accent: var(--sk-accent);
+    --faint: var(--sk-line);
+    --card: color-mix(in srgb, var(--sk-ink) 7%, transparent);
+    --bg: var(--sk-base, #101218);
+    --surface-base: var(--sk-base, var(--surface-2, #17171c));
+    --surface: var(--sk-glass);
+    --sans: var(--sk-text);
+    --mono: var(--sk-mono);
+    --radius: min(12px, var(--sk-radius));
+    --good: var(--sk-good, #4ade80);
+    --bad: var(--sk-bad, #f87171);
+}
+.template-theme :is(.overview-scope, .template-extra) {
+    --text-primary: var(--sk-ink);
+    --text-secondary: var(--sk-dim);
+    --text-muted: var(--sk-dim);
+    --accent-primary: var(--sk-accent);
+    --font-family-base: var(--sk-text);
+}
+/* The template owns the outside of each component. The preview portal
+   receives these same computed properties, independent of widget type. */
+.template-theme {
+    --block-fill: var(--sk-glass);
+    --block-border: var(--sk-bw) solid var(--sk-line);
+    --block-radius: var(--sk-radius);
+    --block-shadow: var(--sk-shadow);
+    --block-filter: none;
+}
+.template-theme:not([data-skin], [data-design^="design-"]) {
+    --block-filter: var(--glass-blur, blur(36px) saturate(200%));
+}
+/* Unboxed stages place widgets on the page itself. Explicit glass pieces
+   (e.g. a pinned note in Corners) retain their authored material. */
+.template-theme[data-stage-layout]:not([data-skin], [data-design="fun-scrapbook"], [data-design^="design-"], [data-design="fun-terminal"], [data-design="fun-paper"]) {
+    --block-fill: transparent;
+    --block-border: none;
+    --block-radius: 0px;
+    --block-shadow: none;
+    --block-filter: none;
+}
+.template-theme .template-extra { transition: none; }
+.template-theme .template-extra:not(.ocb-card-searchbar),
+.template-theme .ostage-widget:not(.ostage-glass),
+.template-theme .wgb-tile.wgb-tile-clear:not(.has-accent),
+.wgb-preview-stage[data-template-preview] .wgb-preview-frame {
+    box-sizing: border-box;
+    background: var(--block-fill);
+    border: var(--block-border);
+    border-radius: var(--block-radius);
+    box-shadow: var(--block-shadow);
+    backdrop-filter: var(--block-filter);
+    corner-shape: round;
+    font-family: var(--sk-text);
+    color: var(--sk-ink);
+    overflow: hidden;
+}
+.template-theme[data-design="fun-scrapbook"] .ostage-widget.scrap {
+    background: var(--block-fill);
+    border: var(--block-border);
+    border-radius: var(--block-radius);
+    box-shadow: var(--block-shadow);
+    backdrop-filter: var(--block-filter);
+}
+.template-theme .template-extra.ocb-card-searchbar {
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+.cz-panel .cz-look-swatch, .wgb-preview-stage[data-template-preview] {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+}
+.cz-panel .cz-look-swatch:not([data-skin]) { background: var(--sk-glass); }
+.cz-panel .cz-look-swatch strong {
+    position: relative;
+    z-index: 1;
+    color: var(--sk-ink);
+    font-family: var(--sk-display);
+    font-weight: var(--sk-wt);
+    letter-spacing: var(--sk-ls);
+    text-shadow: var(--sk-glow);
+}
+.wgb-preview-stage[data-template-preview] .wgb-preview-frame { position: relative; z-index: 1; }
+.wgb-preview-stage[data-template-preview]:not([class*="skin-"]) { background: var(--surface-base); }
+.cz-look-swatch.skin-vapor::after { width: 60%; }
+.wgb-preview-stage[data-template-preview].skin-vapor::after { width: 70%; }
+
+/* The feed and summary used to force a dark sheet even on paper layouts.
+   Leave data-series colors and site icons intact. */
+.template-theme :is(.activity-feed-panel, .ao-root) {
+    color: var(--sk-ink);
+    font-family: var(--sk-text);
+    --accent-blue: var(--sk-accent);
+    --accent-purple: var(--sk-accent);
+}
+.template-theme .feed-tab { color: var(--sk-dim); }
+.template-theme .feed-tab:is(.is-active, :hover) { color: var(--sk-ink); }
+.template-theme .feed-tab::after { background: var(--sk-accent); }
+.template-theme .feed-tabs { box-shadow: inset 0 -1px var(--sk-line); }
+.template-theme .activity-feed-sticky-tabs.is-stuck { background: var(--sk-glass); }
+.wallpaper-enabled .template-theme :is(.activity-feed-panel, .ao-root) :is(p, span, label, h2, h3, h4):not(.suite-tile-icon, .suite-tile-icon *, .feed-badge, .feed-badge *) {
+    color: inherit !important;
+    text-shadow: none;
+}
+
+
+/* A look can also dress the column layouts. Preserve user-set column colors. */
+.template-theme[data-skin] :is(.overview-left-column, .overview-activity-column):not(.has-accent, .is-colorless) {
+    background: var(--sk-glass);
+    border: var(--sk-bw) solid var(--sk-line);
+    border-radius: var(--sk-radius);
+    box-shadow: var(--sk-shadow);
+    color: var(--sk-ink);
+    font-family: var(--sk-text);
+}
+
+/* Paper layouts keep their backing within the composition. Free-standing
+   type uses the light foreground of the selected photo or dark gradient. */
+.template-theme[data-tone="light"]:not([data-background="template"]) .ostage-center >
+:is(.ostage-group, .wordclock, .binary, .ostage-shortcuts) {
+    background: var(--sk-glass);
+    border-radius: var(--sk-radius);
+    box-shadow: 0 0 0 12px var(--sk-glass);
+}
+.template-theme[data-tone="light"]:not([data-background="template"]) .ostage-center > :is(.ink, .swiss-poster, .brutal) {
+    padding: clamp(18px, 3vw, 42px);
+}
+
+/* Named looks override the colors on the illustrated clock faces too. */
+.template-theme[data-skin] :is(.analog-wrap, .flip-card, .progress-list, .term-screen, .r95-window, .tree-box) {
+    background: var(--sk-glass);
+    color: var(--sk-ink);
+    border-color: var(--sk-line);
+}
+.template-theme[data-skin] :is(.analog-tick.is-hour, .analog-h, .analog-m) { stroke: var(--sk-ink); }
+.template-theme[data-skin] .analog-tick:not(.is-hour) { stroke: var(--sk-dim); }
+.template-theme[data-skin] .analog-s { stroke: var(--sk-accent); }
+.template-theme[data-skin] .analog-pin { fill: var(--sk-accent); }
+.template-theme[data-skin] .wordclock span { color: color-mix(in srgb, var(--sk-ink) 14%, transparent) !important; }
+.template-theme[data-skin] .wordclock span.lit,
+.template-theme[data-skin] :is(.binary-digit, .flip-card > span, .progress-label, .progress-pct) {
+    color: var(--sk-ink) !important;
+    text-shadow: var(--sk-glow) !important;
+}
+.template-theme[data-skin] :is(.wordclock-dot.lit, .binary-dot.on, .progress-fill) { background: var(--sk-accent); }
+.template-theme[data-skin] :is(.binary-dot:not(.on), .progress-track) { background: var(--sk-line); }
+.template-theme[data-skin] :is(.flip-sep, .binary-hint) { color: var(--sk-dim); }
+.template-theme[data-skin] .ostage :is(.ostage-time, .ostage-greeting, .ostage-date, .ostage-text) {
+    color: var(--sk-ink);
+    text-shadow: var(--sk-glow);
+}
+.template-theme[data-skin] .ostage[data-stage="synthwave"] .ostage-time { background: none; filter: none; }
+.template-theme[data-skin] .ostage[data-stage="synthwave"] .ostage-time-ampm { -webkit-text-fill-color: currentColor; }
+.template-theme[data-skin] .brutal .ostage-date { background: var(--sk-accent); color: var(--sk-on); }
+.cz-panel .cz-look-swatch .lb-preview { width: 40px; height: 28px; color: inherit; }
+.cz-panel .cz-looks-head { flex-wrap: wrap; align-items: center; }
+.cz-panel .cz-restore { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.cz-panel .cz-background-off { margin-left: auto; font-size: 12px; }
+
+.template-theme[data-tone="light"]:not([data-background="template"]) .ostage
+:is(.ostage-center, .ostage-tl, .ostage-tr, .ostage-bottom, .ostage-orbit-core) >
+:is(.ostage-time, .ostage-greeting, .ostage-date, .ostage-text, .flip-sep) {
+    color: var(--text, #fff);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .65);
+}
+.template-theme[data-tone="light"]:not([data-background="template"]) .ostage-orbit::before {
+    border-color: rgba(255, 255, 255, .4);
+}

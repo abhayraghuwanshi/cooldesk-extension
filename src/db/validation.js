@@ -107,6 +107,25 @@ export const VALIDATION_SCHEMAS = {
                 maxItems: 50
             }
         },
+        // Names of the workspace's keys, like OPENAI_API_KEY. The values live in
+        // the Keychain (workspace_key_set); only the names are stored here.
+        envKeys: {
+            [ValidationRules.TYPE]: 'array',
+            [ValidationRules.ARRAY]: {
+                itemType: 'string',
+                maxItems: 100
+            }
+        },
+        // Sessions put away in this workspace — one piece of work each, to
+        // continue later: { id, name, label, tabs, active, savedAt, createdAt,
+        // done, doneAt } (src/shared/sessions.js).
+        sessions: {
+            [ValidationRules.TYPE]: 'array',
+            [ValidationRules.ARRAY]: {
+                itemType: 'object',
+                maxItems: 300
+            }
+        },
         context: {
             [ValidationRules.TYPE]: 'object'
         },

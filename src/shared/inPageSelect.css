@@ -1,0 +1,31 @@
+/* The open list of a <select>, drawn in the page (inPageSelect.js). */
+.in-page-select {
+  position: fixed;
+  inset: auto;
+  z-index: 2147483000;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: #2b2725;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #f4f4f5;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.in-page-select > div {
+  position: relative;
+  padding: 5px 12px 5px 26px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.in-page-select > div.is-active { background: rgba(255, 255, 255, 0.14); }
+.in-page-select > div[aria-selected="true"]::before { content: '✓'; position: absolute; left: 9px; }
+.in-page-select > div[aria-disabled="true"] { opacity: 0.45; }

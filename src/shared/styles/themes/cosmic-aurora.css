@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-cosmic-aurora input, 
-.bg-cosmic-aurora select, 
-.bg-cosmic-aurora textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) input, 
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) select, 
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) textarea {
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-cosmic-aurora input:focus, 
-.bg-cosmic-aurora select:focus, 
-.bg-cosmic-aurora textarea:focus {
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) input:where(:focus), 
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) select:where(:focus), 
+:is(html:where(.bg-cosmic-aurora), html :where(.bg-cosmic-aurora)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
 }
 
 /* Navigation styles */

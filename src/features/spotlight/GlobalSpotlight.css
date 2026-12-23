@@ -1,3 +1,5 @@
+@import '../../styles/cooldock-theme.css';
+
 /* Global Spotlight - Compact Modern Design */
 /* Inspired by Raycast, Spotlight, Linear */
 
@@ -32,16 +34,18 @@ body.spotlight-window {
 .spotlight-container {
   pointer-events: auto;
   width: 100%;
-  max-width: 700px;
+  max-width: 860px;
   margin: 0 16px;
-  background: rgb(22, 22, 26);
+  background: #0d1016;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
+  /* The window is only 16px wider than the panel on each side: a larger shadow
+     gets cut off at its edge and shows as a dark box around the corners. */
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.3),
-    0 16px 48px rgba(0, 0, 0, 0.5);
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 6px 14px rgba(0, 0, 0, 0.32);
   overflow: hidden;
   animation: spotlightEnter 0.2s cubic-bezier(0.32, 0.72, 0, 1);
   display: flex;
@@ -63,11 +67,18 @@ body.spotlight-window {
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-overlay,
+  .spotlight-container { animation: none; }
+}
+
 /* ============================================
    SEARCH INPUT
    ============================================ */
 .spotlight-search-box {
-  padding: 14px 16px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 0 18px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -146,7 +157,7 @@ body.spotlight-window {
   border: none;
   outline: none;
   color: #fff;
-  font-size: 16px;
+  font-size: 15px;
   font-family: inherit;
   font-weight: 400;
   letter-spacing: -0.01em;
@@ -155,13 +166,81 @@ body.spotlight-window {
 }
 
 .spotlight-input::placeholder {
-  color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* Starting points under the search box, before anything is typed: search scopes,
+   things to create, tools. Quiet text buttons on one slim row, so the list below
+   stays the main thing. Wraps rather than hiding the last button. */
+.spotlight-toolstrip {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.spotlight-tool-group {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.spotlight-tool-group + .spotlight-tool-group {
+  padding-left: 8px;
+  box-shadow: -1px 0 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 660px) {
+  /* The groups wrap here: a divider would start the second line. */
+  .spotlight-tool-group + .spotlight-tool-group { padding-left: 0; box-shadow: none; }
+  /* No room for the last hint, and half of one is worse than none. */
+  .spotlight-footer .shortcut-hint:nth-child(n + 7) { display: none; }
+}
+
+.spotlight-tool {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.spotlight-tool svg {
+  width: 14px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+}
+
+.spotlight-tool:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.spotlight-tool:active { background: rgba(255, 255, 255, 0.12); }
+
+.spotlight-tool:focus-visible,
+.spotlight-close-btn:focus-visible,
+.ws-dropdown-trigger:focus-visible,
+.ws-dropdown-item:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: -2px;
 }
 
 .spotlight-close-btn {
   background: transparent;
   border: none;
-  color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.5);
   font-size: 18px;
   padding: 4px 8px;
   cursor: pointer;
@@ -178,13 +257,14 @@ body.spotlight-window {
    CONTEXT SECTION (Apps & Tabs)
    ============================================ */
 .spotlight-context {
-  padding: 10px 14px 8px;
+  padding: 14px 14px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   flex-shrink: 0;
 }
 
 .context-section {
-  margin-bottom: 8px;
+  position: relative;
+  margin-bottom: 16px;
 }
 
 .context-section:last-child {
@@ -195,45 +275,47 @@ body.spotlight-window {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .context-section-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.58);
   padding-left: 2px;
   line-height: 1;
 }
 
-/* Expand/collapse chip at the end of a row — part of keyboard navigation,
-   so it highlights like the other pills via .pin-selected */
-.context-item.context-expand-chip {
-  justify-content: center;
+/* Expand/collapse, at the end of the section's heading so it doesn't start a
+   row of its own. Part of keyboard navigation: highlights like the chips. */
+.context-row--grid .context-item.context-expand-chip {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  width: auto;
+  min-height: 22px;
+  padding: 0 8px;
   background: transparent;
-  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-color: transparent;
 }
 
 .context-item.context-expand-chip .pin-label {
-  color: rgba(255, 255, 255, 0.45);
-  font-weight: 400;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.58);
 }
 
-.context-item.context-expand-chip:hover {
+.context-row--grid .context-item.context-expand-chip:hover {
   background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
 }
 
-.context-item.context-expand-chip.pin-selected {
+.context-row--grid .context-item.context-expand-chip.pin-selected {
   background: rgba(139, 92, 246, 0.16);
   border-color: rgba(139, 92, 246, 0.65);
 }
 
 .context-item.context-expand-chip:hover .pin-label,
 .context-item.context-expand-chip.pin-selected .pin-label {
-  color: rgba(255, 255, 255, 0.8);
+  color: #fff;
 }
 
 .context-row {
@@ -244,7 +326,7 @@ body.spotlight-window {
 
 .context-row--grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 6px;
 }
 
@@ -260,10 +342,13 @@ body.spotlight-window {
    Icons, favicons and the green live/running dots carry identity; the purple
    accent is reserved for the selection state ("purple = where you are"). */
 .context-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 8px;
+  gap: 8px;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px 0 8px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -300,22 +385,12 @@ body.spotlight-window {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: rgba(255, 255, 255, 0.85);
-  line-height: 1;
+  color: rgba(255, 255, 255, 0.88);
+  line-height: 1.3; /* 1 clipped the tails of g, p and y */
   letter-spacing: -0.01em;
 }
 
-/* Live workspace item - subtle highlight when URL is open / app is running */
-.context-item.ws-item-live {
-  border-color: rgba(34, 197, 94, 0.25);
-}
-
-.context-item.ws-item-live:hover {
-  border-color: rgba(34, 197, 94, 0.45);
-}
-
-/* Keyboard/hover selection — the one accented state. Declared after
-   .ws-item-live so the accent border wins on selected live chips. */
+/* Keyboard/hover selection — the one accented state. */
 .context-item.pin-selected {
   background: rgba(139, 92, 246, 0.16);
   border-color: rgba(139, 92, 246, 0.65);
@@ -328,7 +403,6 @@ body.spotlight-window {
   border-radius: 50%;
   background: #22c55e;
   flex-shrink: 0;
-  box-shadow: 0 0 4px #22c55e;
   margin-left: auto;
 }
 
@@ -339,20 +413,23 @@ body.spotlight-window {
   border-radius: 50%;
   background: #22c55e;
   flex-shrink: 0;
-  box-shadow: 0 0 4px #22c55e;
+  margin-left: auto;
 }
 
-/* Close (×) button - revealed on hover so pills stay compact */
+/* Close (×), over the end of the chip on hover. Out of the flow, so the name
+   gets the full width the rest of the time. */
 .context-item .context-close {
-  margin-left: auto;
-  width: 16px;
-  height: 16px;
+  position: absolute;
+  right: 5px;
+  min-width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.7);
+  background: #262a33;
   border-radius: 4px;
   flex-shrink: 0;
   opacity: 0;
@@ -366,14 +443,14 @@ body.spotlight-window {
 
 .context-item .context-close:hover {
   color: #f87171;
-  background: rgba(248, 113, 113, 0.18);
+  background: #45262d;
 }
 
 /* ============================================
    PINNED QUICK ACCESS
    ============================================ */
 .spotlight-pins {
-  padding: 10px 14px 8px;
+  padding: 14px 14px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   flex-shrink: 0;
 }
@@ -417,17 +494,16 @@ body.spotlight-window {
 }
 
 .spotlight-pins-title {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.58);
+  padding-left: 2px;
   line-height: 1;
 }
 
 .spotlight-pins-hint {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.25);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .spotlight-pins-grid {
@@ -440,13 +516,15 @@ body.spotlight-window {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 6px 8px;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px 0 8px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.12s ease;
-  max-width: 160px;
+  max-width: 200px;
 }
 
 .pin-item:hover {
@@ -460,8 +538,10 @@ body.spotlight-window {
 }
 
 .pin-label {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   color: rgba(255, 255, 255, 0.85);
   white-space: nowrap;
   overflow: hidden;
@@ -488,7 +568,7 @@ body.spotlight-window {
 .pin-remove {
   margin-left: auto;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.6);
   padding: 2px 4px;
   border-radius: 3px;
   opacity: 0;
@@ -587,7 +667,6 @@ body.spotlight-window {
   min-width: 0;
   min-height: 0;
   flex: 1;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.015);
   animation: previewFadeIn 0.15s ease-out;
 }
@@ -627,7 +706,6 @@ body.spotlight-window {
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.1s;
-  border-left: 2px solid transparent;
 }
 
 .result-item:hover {
@@ -635,24 +713,21 @@ body.spotlight-window {
 }
 
 .result-item.selected {
-  background: rgba(139, 92, 246, 0.12);
-  border-left-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.2);
 }
 
 .spotlight-more-results {
   padding: 8px 14px;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.58);
   font-size: 12px;
   text-align: center;
   cursor: pointer;
   border-radius: 6px;
-  border-left: 2px solid transparent;
 }
 
 .spotlight-more-results.selected {
-  background: rgba(139, 92, 246, 0.12);
-  border-left-color: #8b5cf6;
-  color: rgba(255, 255, 255, 0.7);
+  background: rgba(139, 92, 246, 0.2);
+  color: #fff;
 }
 
 .result-icon {
@@ -684,7 +759,7 @@ body.spotlight-window {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .result-title {
@@ -695,12 +770,12 @@ body.spotlight-window {
   overflow: hidden;
   text-overflow: ellipsis;
   letter-spacing: -0.01em;
-  line-height: 1.2;
+  line-height: 1.3;
 }
 
 .result-desc {
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.38);
+  color: rgba(255, 255, 255, 0.55);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -709,18 +784,10 @@ body.spotlight-window {
 }
 
 .result-badge {
-  font-size: 9.5px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.45);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
   flex-shrink: 0;
-  min-width: 52px;
-  text-align: center;
-  line-height: 1.5;
+  line-height: 1.3;
 }
 
 .pin-btn {
@@ -745,8 +812,8 @@ body.spotlight-window {
 
 .result-hint {
   opacity: 0;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.4);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.75);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -762,102 +829,53 @@ body.spotlight-window {
 }
 
 /* Result type colors */
-.result-item.result-app { border-left-color: rgba(99, 102, 241, 0.5); }
-.result-item.result-app.selected { border-left-color: #6366f1; }
 .result-item.result-app .result-icon { color: #818cf8; }
-.result-item.result-app .result-badge { background: rgba(99, 102, 241, 0.15); color: #818cf8; }
 
-.result-item.result-tab { border-left-color: rgba(139, 92, 246, 0.5); }
-.result-item.result-tab.selected { border-left-color: #8b5cf6; }
 .result-item.result-tab .result-icon { color: #a78bfa; }
-.result-item.result-tab .result-badge { background: rgba(139, 92, 246, 0.15); color: #a78bfa; }
 
-.result-item.result-bookmark { border-left-color: rgba(245, 158, 11, 0.5); }
-.result-item.result-bookmark.selected { border-left-color: #f59e0b; }
 .result-item.result-bookmark .result-icon { color: #fbbf24; }
-.result-item.result-bookmark .result-badge { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
 
-.result-item.result-history { border-left-color: rgba(156, 163, 175, 0.3); }
-.result-item.result-history.selected { border-left-color: #9ca3af; }
-
-.result-item.result-workspace { border-left-color: rgba(6, 182, 212, 0.5); }
-.result-item.result-workspace.selected { border-left-color: #06b6d4; }
 .result-item.result-workspace .result-icon { color: #22d3ee; }
 
-.result-item.result-note { border-left-color: rgba(16, 185, 129, 0.5); }
-.result-item.result-note.selected { border-left-color: #10b981; }
-
-.result-item.result-todo { border-left-color: rgba(52, 211, 153, 0.5); }
-.result-item.result-todo.selected { border-left-color: #34d399; }
 .result-item.result-todo .result-icon { color: #34d399; }
-.result-item.result-todo .result-badge { background: rgba(52, 211, 153, 0.15); color: #34d399; }
 
-.result-item.result-folder { border-left-color: rgba(250, 204, 21, 0.5); }
-.result-item.result-folder.selected { border-left-color: #facc15; }
 .result-item.result-folder .result-icon { color: #facc15; background: rgba(250, 204, 21, 0.12); }
-.result-item.result-folder .result-badge { background: rgba(250, 204, 21, 0.15); color: #facc15; }
 
-.result-item.result-file { border-left-color: rgba(148, 163, 184, 0.35); }
-.result-item.result-file.selected { border-left-color: #94a3b8; }
 .result-item.result-file .result-icon { color: #94a3b8; }
-.result-item.result-file .result-badge { background: rgba(148, 163, 184, 0.12); color: #94a3b8; }
-
-.result-item.result-link { border-left-color: rgba(148, 163, 184, 0.3); }
 
 /* Fallback suggestion rows ("Ask the agent" / "Search the web") — a soft
    tinted wash instead of just a border, since these are offers, not plain
    search hits, and should read that way at a glance. */
 .result-item.result-agent-suggest {
-  border-left-color: rgba(236, 72, 153, 0.5);
   background: linear-gradient(90deg, rgba(236, 72, 153, 0.09), rgba(236, 72, 153, 0) 70%);
 }
 .result-item.result-agent-suggest.selected {
-  border-left-color: #ec4899;
   background: linear-gradient(90deg, rgba(236, 72, 153, 0.18), rgba(236, 72, 153, 0.05) 70%);
 }
 .result-item.result-agent-suggest .result-icon { color: #f472b6; background: rgba(236, 72, 153, 0.14); }
-.result-item.result-agent-suggest .result-badge { background: rgba(236, 72, 153, 0.18); color: #f472b6; }
 
 .result-item.result-websearch-suggest {
-  border-left-color: rgba(59, 130, 246, 0.5);
   background: linear-gradient(90deg, rgba(59, 130, 246, 0.09), rgba(59, 130, 246, 0) 70%);
 }
 .result-item.result-websearch-suggest.selected {
-  border-left-color: #3b82f6;
   background: linear-gradient(90deg, rgba(59, 130, 246, 0.18), rgba(59, 130, 246, 0.05) 70%);
 }
 .result-item.result-websearch-suggest .result-icon { color: #60a5fa; background: rgba(59, 130, 246, 0.14); }
-.result-item.result-websearch-suggest .result-badge { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
 /* The "/" command palette (/new-workspace, /agent, /u, /a, /f) — every row
    used to be plain gray "command" type, indistinguishable from each other
    in a five-row dropdown. Each gets the same accent color its own results
    already use elsewhere (e.g. /a's rows are indigo, same as an "app" result),
    so the recommendation and what it leads to read as one color story. */
-.result-item.result-command-new-workspace { border-left-color: rgba(74, 222, 128, 0.5); }
-.result-item.result-command-new-workspace.selected { border-left-color: #4ade80; }
 .result-item.result-command-new-workspace .result-icon { color: #4ade80; background: rgba(74, 222, 128, 0.14); }
-.result-item.result-command-new-workspace .result-badge { background: rgba(74, 222, 128, 0.18); color: #4ade80; }
 
-.result-item.result-command-agent { border-left-color: rgba(236, 72, 153, 0.5); }
-.result-item.result-command-agent.selected { border-left-color: #ec4899; }
 .result-item.result-command-agent .result-icon { color: #f472b6; background: rgba(236, 72, 153, 0.14); }
-.result-item.result-command-agent .result-badge { background: rgba(236, 72, 153, 0.18); color: #f472b6; }
 
-.result-item.result-command-u { border-left-color: rgba(139, 92, 246, 0.5); }
-.result-item.result-command-u.selected { border-left-color: #8b5cf6; }
 .result-item.result-command-u .result-icon { color: #a78bfa; background: rgba(139, 92, 246, 0.12); }
-.result-item.result-command-u .result-badge { background: rgba(139, 92, 246, 0.15); color: #a78bfa; }
 
-.result-item.result-command-a { border-left-color: rgba(99, 102, 241, 0.5); }
-.result-item.result-command-a.selected { border-left-color: #6366f1; }
 .result-item.result-command-a .result-icon { color: #818cf8; background: rgba(99, 102, 241, 0.12); }
-.result-item.result-command-a .result-badge { background: rgba(99, 102, 241, 0.15); color: #818cf8; }
 
-.result-item.result-command-f { border-left-color: rgba(250, 204, 21, 0.5); }
-.result-item.result-command-f.selected { border-left-color: #facc15; }
 .result-item.result-command-f .result-icon { color: #facc15; background: rgba(250, 204, 21, 0.12); }
-.result-item.result-command-f .result-badge { background: rgba(250, 204, 21, 0.15); color: #facc15; }
 
 /* Folder tree (expandable Explorer-style hierarchy) — clean indentation, no guide lines */
 .tree-indent {
@@ -892,27 +910,30 @@ body.spotlight-window {
 }
 
 .badge-running {
-  background: rgba(34, 197, 94, 0.12) !important;
-  color: #4ade80 !important;
+  color: #4ade80;
 }
 
 /* ============================================
    FOOTER
    ============================================ */
 .spotlight-footer {
-  padding: 8px 16px;
+  box-sizing: border-box;
+  padding: 0 16px;
   background: rgba(0, 0, 0, 0.2);
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   gap: 16px;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.55);
   font-size: 11px;
-  height: 32px;
+  height: 36px;
+  overflow: hidden;
+  white-space: nowrap;
   align-items: center;
   flex-shrink: 0;
 }
 
 .shortcut-hint {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -922,8 +943,8 @@ body.spotlight-window {
   background: rgba(255, 255, 255, 0.08);
   padding: 2px 5px;
   border-radius: 3px;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 10px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 10.5px;
   min-width: 18px;
   text-align: center;
 }
@@ -1194,29 +1215,27 @@ body.spotlight-window {
    ============================================ */
 .ws-dropdown {
   position: relative;
+  margin-block: -5px; /* the trigger's own padding; keeps headings level */
 }
 
-/* Doubles as the section title: styled like .spotlight-pins-title (uppercase
-   micro-label) but interactive — box appears on hover/open only */
+/* Doubles as the section title: styled like .spotlight-pins-title but interactive — box appears on hover/open only */
 .ws-dropdown-trigger {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  margin-left: -8px; /* optically align the label with the section edge */
+  margin-left: -7px; /* optically align the label with the section edge */
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 10px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-family: inherit;
   cursor: pointer;
   transition: all 0.12s ease;
   white-space: nowrap;
-  max-width: 180px;
+  max-width: 260px;
 }
 
 .ws-dropdown-trigger:hover {
@@ -1258,6 +1277,7 @@ body.spotlight-window {
 
 /* Workspace name — ellipsize instead of stretching the trigger/menu */
 .ws-dd-name {
+  line-height: 1.3;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1269,7 +1289,7 @@ body.spotlight-window {
   padding: 0 4px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .ws-dropdown-trigger.open .ws-dd-count {
@@ -1290,7 +1310,7 @@ body.spotlight-window {
   max-width: 260px;
   max-height: 220px;
   overflow-y: auto;
-  background: #1c1c2e;
+  background: var(--cooldock-panel);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -1561,22 +1581,22 @@ body.spotlight-window {
 .spotlight-embedded .spotlight-search-box {
   padding: 0 12px;
   min-height: var(--header-item, 44px);
-  background: rgba(18, 18, 24, 0.75);
+  background: var(--cooldock-midnight);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--cooldock-edge);
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .spotlight-embedded .spotlight-search-box:hover {
-  background: rgba(24, 24, 32, 0.8);
+  background: var(--cooldock-panel);
   border-color: rgba(255, 255, 255, 0.16);
 }
 
 .spotlight-embedded .spotlight-search-box:focus-within {
-  background: rgba(12, 12, 16, 0.92);
+  background: var(--cooldock-midnight);
   border-color: rgba(139, 92, 246, 0.65);
   box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14), 0 8px 30px rgba(0, 0, 0, 0.35);
 }
@@ -1590,8 +1610,8 @@ body.spotlight-window {
   left: 0;
   right: 0;
   z-index: 10003;
-  background: rgb(22, 22, 26);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--cooldock-midnight);
+  border: 1px solid var(--cooldock-edge);
   border-radius: 12px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 16px 48px rgba(0, 0, 0, 0.5);
   overflow: hidden;
@@ -2299,7 +2319,7 @@ body.spotlight-window {
   overflow-y: auto;
   padding: 4px;
   border-radius: 8px;
-  background: rgb(24, 24, 30);
+  background: var(--cooldock-panel);
   border: 1px solid rgba(148, 163, 184, 0.2);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
@@ -2562,7 +2582,7 @@ body.spotlight-window {
   min-width: 190px;
   padding: 4px;
   border-radius: 8px;
-  background: rgb(24, 24, 30);
+  background: var(--cooldock-panel);
   border: 1px solid rgba(148, 163, 184, 0.2);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
@@ -2995,6 +3015,22 @@ body.spotlight-window {
   margin: 0 10px 6px;
 }
 
+/* The tab already names the shell, so the terminal's own header (name +
+   icon) would say "Shell" a third time. Keep only its buttons (clear,
+   restart), lifted onto the right end of the tab row. Only the active
+   pane is shown, so there's one set at a time. */
+.bp-root.spotlight-shell { position: relative; }
+.spotlight-shell .term-panel-name,
+.spotlight-shell .term-panel-bar .term-address-icon { display: none; }
+.spotlight-shell .term-panel-bar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  height: 26px;
+  padding: 0;
+  gap: 2px;
+}
+
 .spotlight-shell-hint {
   flex: 0 0 auto;
   display: flex;
@@ -3024,7 +3060,8 @@ body.spotlight-window {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 10px 8px;
+  /* right: room for the clear/restart buttons lifted into this row */
+  padding: 0 72px 8px 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -3160,7 +3197,7 @@ body.spotlight-window {
 }
 
 .spotlight-focus-badge .spotlight-focus-ws option {
-  background: rgb(22, 22, 26);
+  background: var(--cooldock-midnight);
   color: #e5e7eb;
 }
 
@@ -3561,3 +3598,70 @@ body.spotlight-window {
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   color: rgba(255, 255, 255, 0.6);
 }
+
+/* /new-workspace — one form: name ideas, one list with a tick per row, a
+   footer with the count and Create (parts/NewWorkspacePanel.jsx). */
+.spotlight-nw { display: flex; flex-direction: column; }
+.spotlight-nw-muted { color: rgba(255, 255, 255, 0.55); font-size: 11.5px; }
+.spotlight-nw-names { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 16px 12px; }
+.spotlight-nw-name {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.05);
+  color: #fff; font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.spotlight-nw-name:hover { background: rgba(255, 255, 255, 0.10); }
+.spotlight-nw-name.is-on { border-color: rgba(129, 133, 255, 0.55); background: rgba(129, 133, 255, 0.16); }
+.spotlight-nw-taken {
+  display: flex; align-items: center; gap: 8px; margin: 0 12px 10px; padding: 10px 12px;
+  border-radius: 8px; background: rgba(248, 113, 113, 0.08); border: 1px solid rgba(248, 113, 113, 0.25);
+  font-size: 12.5px; color: #FCA5A5;
+}
+.spotlight-nw-head {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.85);
+}
+.spotlight-nw-link {
+  border: 0; background: transparent; color: #a5a8ff; font: inherit; font-size: 12.5px;
+  padding: 4px 6px; border-radius: 6px; cursor: pointer;
+}
+.spotlight-nw-link:hover { background: rgba(129, 133, 255, 0.12); }
+.spotlight-nw-list { display: flex; flex-direction: column; padding: 0 8px 8px; max-height: 340px; overflow-y: auto; }
+.spotlight-nw-row {
+  display: flex; align-items: center; gap: 12px; padding: 7px 8px; border: 0; border-radius: 8px;
+  background: transparent; color: rgba(255, 255, 255, 0.5); font: inherit; text-align: left; cursor: pointer;
+}
+.spotlight-nw-row:hover { background: rgba(255, 255, 255, 0.04); }
+.spotlight-nw-row:focus-visible { outline: 2px solid #8185ff; outline-offset: -2px; }
+.spotlight-nw-row.is-on { color: #fff; }
+.spotlight-nw-icon {
+  width: 22px; height: 22px; flex-shrink: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.08);
+  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.85);
+}
+.spotlight-nw-icon img { width: 14px; height: 14px; object-fit: contain; }
+.spotlight-nw-title { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.spotlight-nw-meta { flex: 1; min-width: 0; font-size: 12px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spotlight-nw-tick {
+  width: 20px; height: 20px; flex-shrink: 0; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.25);
+  display: flex; align-items: center; justify-content: center; font-size: 10px; color: #0d1016;
+}
+.spotlight-nw-row.is-on .spotlight-nw-tick { border-color: #4ADE80; background: #4ADE80; }
+.spotlight-nw-more { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 8px 0; }
+.spotlight-nw-chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.8); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+.spotlight-nw-chip:hover { background: rgba(255, 255, 255, 0.08); }
+.spotlight-nw-kbd {
+  font-size: 10.5px; padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.14); opacity: 0.8;
+}
+.spotlight-nw-foot {
+  display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.02);
+}
+.spotlight-nw-summary { font-size: 12.5px; color: rgba(255, 255, 255, 0.8); }
+.spotlight-nw-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.65); cursor: pointer; }
+.spotlight-nw-check input { accent-color: #8185ff; margin: 0; }
+.spotlight-nw-create { display: inline-flex; align-items: center; gap: 8px; }
+.spotlight-nw-create:disabled { opacity: 0.45; cursor: default; }
+.spotlight-nw-create .spotlight-nw-kbd { border-color: rgba(11, 12, 16, 0.25); }

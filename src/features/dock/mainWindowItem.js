@@ -7,7 +7,7 @@
 // labelled with the space it's on. Clicking one brings that window forward;
 // × hides main to the tray and closes an extra window.
 import { useEffect, useState } from 'react';
-import logo from '../../../logo-2.png';
+import logo from '../../../src-tauri/icons/paper/cooldesk/128x128.png';
 import { openFullApp } from './surfaceControls';
 
 export const isDesktopApp = typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__);

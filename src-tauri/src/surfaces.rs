@@ -113,6 +113,18 @@ pub struct SurfaceState {
     /// physical pixels via the window's scale factor when applied, so the
     /// panel is the same *visual* size on a 1x display and a 2x Retina one.
     pub size: u32,
+    /// Dock-only presentation preferences; retained on the sidebar state for
+    /// a stable cross-surface settings schema.
+    pub magnification: u8,
+    pub background_color: Option<String>,
+    pub item_color: Option<String>,
+    pub text_color: Option<String>,
+    pub auto_hide: bool,
+    pub animate_opening: bool,
+    pub show_running_indicators: bool,
+    /// Dock items: "labels" (icon + name chips, the default) or "icons"
+    /// (macOS-style square icons, name shown on hover).
+    pub item_style: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -125,8 +137,8 @@ pub struct DockState {
 impl Default for DockState {
     fn default() -> Self {
         Self {
-            sidebar: SurfaceState { enabled: false, mode: "drawer".into(), side: "right".into(), size: 320 },
-            bar: SurfaceState { enabled: false, mode: "drawer".into(), side: "bottom".into(), size: 72 },
+            sidebar: SurfaceState { enabled: false, mode: "drawer".into(), side: "right".into(), size: 320, background_color: None, item_color: None, text_color: None, magnification: 0, auto_hide: true, animate_opening: true, show_running_indicators: true, item_style: "labels".into() },
+            bar: SurfaceState { enabled: false, mode: "drawer".into(), side: "bottom".into(), size: 72, background_color: None, item_color: None, text_color: None, magnification: 1, auto_hide: true, animate_opening: true, show_running_indicators: true, item_style: "labels".into() },
         }
     }
 }
@@ -191,7 +203,14 @@ impl From<LegacyDockState> for DockState {
 static STATE_LOCK: Mutex<()> = Mutex::new(());
 
 fn state_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
-    app.path().app_config_dir().ok().map(|dir| dir.join("dock_surfaces.json"))
+    if crate::standalone_surface(app).is_some() {
+        return app.path().app_config_dir().ok().map(|dir| dir.join("dock_surfaces.json"));
+    }
+    shared_state_path()
+}
+
+fn shared_state_path() -> Option<std::path::PathBuf> {
+    dirs::data_dir().map(|dir| dir.join("CoolDesk").join("dock_surfaces.json"))
 }
 
 fn legacy_state_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
@@ -203,15 +222,30 @@ pub fn load_state(app: &tauri::AppHandle) -> DockState {
     if let Ok(s) = std::fs::read_to_string(&path) {
         return serde_json::from_str::<DockState>(&s).unwrap_or_default();
     }
+    if crate::standalone_surface(app).is_some() {
+        // Seed the standalone preferences once from the former shared file.
+        let state = shared_state_path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str::<DockState>(&s).ok())
+            .unwrap_or_default();
+        write_state(app, &state);
+        return state;
+    }
     // First run after the split: carry the old single dock over to whichever
     // surface it was (a docked sidebar stays a sidebar, a bar stays a bar).
-    let migrated = legacy_state_path(app)
+    // First move the split-surface config into shared storage so the main
+    // CoolDesk window and the separate CoolDock bundle read one preference.
+    let migrated = app.path().app_config_dir().ok()
+        .map(|dir| dir.join("dock_surfaces.json"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str::<DockState>(&s).ok())
+        .or_else(|| legacy_state_path(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str::<LegacyDockState>(&s).ok())
-        .map(DockState::from);
+        .map(DockState::from));
     match migrated {
         Some(st) => {
-            log::info!("[Dock] Migrated legacy dock_state.json → dock_surfaces.json: {st:?}");
+            log::info!("[Dock] Migrated app-local dock settings into shared CoolDesk settings");
             write_state(app, &st);
             st
         }
@@ -308,8 +342,8 @@ static BAR_CONTENT_WIDTH: AtomicU32 = AtomicU32::new(0);
 
 const DOCK_MIN_WIDTH: u32 = 220;
 const DOCK_MAX_WIDTH: u32 = 900;
-const BAR_MIN_HEIGHT: u32 = 40;
-const BAR_MAX_HEIGHT: u32 = 220;
+const BAR_MIN_HEIGHT: u32 = 48;
+const BAR_MAX_HEIGHT: u32 = 160;
 
 /// Gap (logical px) between the sidebar panel and its left/right edges — a
 /// floating panel, not a flush-docked strip. Needs a non-opaque window plus
@@ -323,10 +357,17 @@ const SIDEBAR_MARGIN: i32 = 16;
 /// bar, not just panel styling.
 const SIDEBAR_MARGIN_VERTICAL: i32 = 40;
 
-// Logical-pixel size of the collapsed edge handle (a centered tab; the long
-// side runs along the docked edge, so it's rotated for the bar).
-const HANDLE_W: i32 = 22;
-const HANDLE_H: i32 = 132;
+// Logical size of collapsed handles. The sidebar remains a compact edge tab;
+// the bar gets a wider, still shallow transparent runway for its ambient pet.
+const SIDEBAR_HANDLE_W: i32 = 22;
+const SIDEBAR_HANDLE_H: i32 = 132;
+const BAR_HANDLE_W: i32 = 420;
+const BAR_HANDLE_H: i32 = 28;
+
+fn handle_logical_size(s: Surface) -> (i32, i32) {
+    if s.horizontal() { (BAR_HANDLE_W, BAR_HANDLE_H) }
+    else { (SIDEBAR_HANDLE_W, SIDEBAR_HANDLE_H) }
+}
 
 /// Logical/CSS pixels → the physical pixels the window-positioning APIs
 /// need. Every monitor geometry value combined with this is already physical,
@@ -409,10 +450,21 @@ fn drawer_geom(app: &tauri::AppHandle, win: &tauri::Window, horizontal: bool) ->
 #[cfg(target_os = "macos")]
 fn mac_frame(s: Surface, st: &SurfaceState, handle: bool) -> Option<Frame> {
     let ((fx, fy, fw, fh), visible) = dock::cursor_screen_rects()?;
-    // In a fullscreen app the macOS Dock and menu bar are hidden, so lay out
-    // against the whole screen.
+    // An auto-hidden CoolDock handle belongs at the physical display edge.
+    // Its always-visible shelf, however, behaves like the macOS Dock: it uses
+    // the visible work area, so it sits in the bottom Dock lane when the
+    // system Dock is showing instead of overlapping it.
     let fullscreen = dock::any_fullscreen_space();
-    let (vx, vy, vw, vh) = if fullscreen { (fx, fy, fw, fh) } else { visible };
+    let system_dock_auto_hidden = dock::mac_dock_prefs().autohide;
+    let use_full_frame = fullscreen
+        || (s.horizontal() && st.side == "bottom" && system_dock_auto_hidden && st.auto_hide);
+    let (vx, vy, vw, vh) = if use_full_frame { (fx, fy, fw, fh) } else { visible };
+    let bottom_bar = s.horizontal() && st.side == "bottom";
+    let vy = if bottom_bar && !fullscreen {
+        visible.1.max(fy + dock::bottom_dock_inset((fx, fy, fw, fh)))
+    } else {
+        vy
+    };
     let frame = match (handle, s.horizontal()) {
         (false, false) => {
             // No horizontal margin on macOS: the sidebar window is see-through
@@ -431,18 +483,19 @@ fn mac_frame(s: Surface, st: &SurfaceState, handle: bool) -> Option<Frame> {
             (fx + (fw - w) / 2.0, y, w, h)
         }
         (true, false) => {
-            let (w, h) = (HANDLE_W as f64, HANDLE_H as f64);
+            let (w, h) = handle_logical_size(s);
+            let (w, h) = (w as f64, h as f64);
             let x = if st.side == "left" { vx } else { vx + vw - w };
             (x, vy + (vh - h) / 2.0, w, h)
         }
         (true, true) => {
-            // Rotated tab: the long side runs along the edge.
-            let (w, h) = (HANDLE_H as f64, HANDLE_W as f64);
+            let (w, h) = handle_logical_size(s);
+            let (w, h) = (w as f64, h as f64);
             let y = if st.side == "bottom" { vy } else { vy + vh - h };
             (fx + (fw - w) / 2.0, y, w, h)
         }
     };
-    Some(if fullscreen { frame } else { clear_of_mac_dock(&st.side, frame) })
+    Some(if use_full_frame || bottom_bar { frame } else { clear_of_mac_dock(&st.side, frame) })
 }
 
 /// Gap (points) kept between a surface and the space the macOS Dock pops up
@@ -450,16 +503,21 @@ fn mac_frame(s: Surface, st: &SurfaceState, handle: bool) -> Option<Frame> {
 #[cfg(target_os = "macos")]
 const MAC_DOCK_CLEARANCE: f64 = 18.0;
 
-/// When the macOS Dock auto-hides on the same edge, that edge is its reveal
-/// zone: move in by the Dock's thickness so the two don't fight over it.
-/// (An always-shown Dock is already excluded from `visibleFrame`.)
+/// An auto-hidden system Dock is handled directly in `mac_frame`: CoolDock's
+/// bottom bar remains flush with the display edge. This helper only keeps the
+/// sidebar clear when the system Dock occupies that same side.
 #[cfg(target_os = "macos")]
 fn clear_of_mac_dock(side: &str, (x, y, w, h): Frame) -> Frame {
     let prefs = dock::mac_dock_prefs();
     if prefs.orientation != side || !prefs.autohide {
         return (x, y, w, h);
     }
-    let inset = prefs.tile_size + MAC_DOCK_CLEARANCE;
+    let dock_thickness = if prefs.magnification {
+        prefs.tile_size.max(prefs.large_size)
+    } else {
+        prefs.tile_size
+    };
+    let inset = dock_thickness + MAC_DOCK_CLEARANCE;
     match side {
         "bottom" => (x, y + inset, w, h),
         "left" => (x + inset, y, w, h),
@@ -527,7 +585,7 @@ fn attach_panel_events(app: &tauri::AppHandle, s: Surface, window: &tauri::Windo
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let st = surface_state(&app, s);
-            if st.enabled && st.mode == "drawer" {
+            if st.enabled && st.mode == "drawer" && st.auto_hide {
                 collapse(&app, s, &st);
             } else {
                 let _ = win.hide();
@@ -538,7 +596,7 @@ fn attach_panel_events(app: &tauri::AppHandle, s: Surface, window: &tauri::Windo
             // Only for a click *away*: focus bouncing between our own windows
             // (main, the other surface, a handle) is not the user leaving, and
             // its blur can arrive after the panel was already re-shown.
-            if st.enabled && st.mode == "drawer" && win.is_visible().unwrap_or(false) && crate::focus_left_the_app(&app) {
+            if st.enabled && st.mode == "drawer" && st.auto_hide && win.is_visible().unwrap_or(false) && crate::focus_left_the_app(&app) {
                 log::info!("[Dock] {} blurred → collapsing to handle", s.panel_label());
                 collapse(&app, s, &st);
             }
@@ -684,10 +742,11 @@ pub fn collapse(app: &tauri::AppHandle, s: Surface, st: &SurfaceState) {
     let horizontal = s.horizontal();
     if let Some(handle) = app.get_webview_window(s.handle_label()) {
         let scale = handle.scale_factor().unwrap_or(1.0);
-        let (handle_w, handle_h) = (logical_to_physical(HANDLE_W, scale), logical_to_physical(HANDLE_H, scale));
+        let (logical_w, logical_h) = handle_logical_size(s);
+        let (handle_w, handle_h) = (logical_to_physical(logical_w, scale), logical_to_physical(logical_h, scale));
         if let Some((mx, my, mw, mh)) = drawer_geom(app, &handle.as_ref().window(), horizontal) {
             let (x, y, w, h) = if horizontal {
-                let (w, h) = (handle_h, handle_w);
+                let (w, h) = (handle_w, handle_h);
                 let x = mx + (mw - w) / 2;
                 let y = if st.side == "top" { my } else { my + mh - h };
                 (x, y, w, h)
@@ -710,8 +769,7 @@ pub fn collapse(app: &tauri::AppHandle, s: Surface, st: &SurfaceState) {
             #[cfg(target_os = "macos")]
             {
                 let _ = (x, y, w, h);
-                let (lw, lh) = if horizontal { (HANDLE_H, HANDLE_W) } else { (HANDLE_W, HANDLE_H) };
-                let _ = handle.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize { width: lw as f64, height: lh as f64 })));
+                let _ = handle.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize { width: logical_w as f64, height: logical_h as f64 })));
             }
             // Follow the user across Spaces, and stay clear of the real macOS
             // Dock/menu bar. Main thread only; `show()` after positioning.
@@ -865,7 +923,74 @@ fn toggle(app: &tauri::AppHandle, s: Surface) {
     emit_state(app);
 }
 
+/// Start one surface as the primary UI for a dedicated Sidebar/Dock build.
+/// The other surface is disabled so each packaged app remains independent.
+pub async fn start_standalone(app: tauri::AppHandle, surface: String) -> Result<(), String> {
+    let selected = Surface::parse(&surface)?;
+    for other in ALL {
+        if other != selected {
+            disable(&app, other);
+        }
+    }
+    enable(&app, selected, None, None, Some("drawer"), true).map(|_| ())
+}
+
+/// Reveal the selected surface when its app is activated from the tray/Dock.
+pub async fn show_standalone(app: tauri::AppHandle, surface: String) {
+    let Ok(selected) = Surface::parse(&surface) else { return };
+    let state = surface_state(&app, selected);
+    if state.enabled && state.mode == "drawer" {
+        expand(&app, selected, &state);
+    } else {
+        let _ = enable(&app, selected, None, None, Some("drawer"), true);
+    }
+}
+
+/// CoolDesk was opened (its icon, the tray, a second launch): slide in the
+/// sidebar, or the dock when only that is on. Neither on: turn the sidebar on,
+/// so opening the app always shows something.
+pub async fn show_home(app: tauri::AppHandle) {
+    let only_bar = !surface_state(&app, Surface::Sidebar).enabled && surface_state(&app, Surface::Bar).enabled;
+    show_standalone(app, if only_bar { "bar" } else { "sidebar" }.into()).await;
+}
+
 // ── Commands ───────────────────────────────────────────────────────────────
+
+#[cfg(target_os = "macos")]
+fn place_centered_overlay(window: &tauri::Window) {
+    if let (Some((full, _)), Some((_, _, width, height))) = (dock::cursor_screen_rects(), dock::window_frame(window)) {
+        let (x, y, screen_width, screen_height) = full;
+        let frame = (
+            x + ((screen_width - width) / 2.0).max(0.0),
+            y + ((screen_height - height) / 2.0).max(0.0),
+            width,
+            height,
+        );
+        dock::set_window_frame(window, frame);
+    }
+    dock::promote_overlay_over_fullscreen_spaces(window);
+    dock::join_fullscreen_space(window);
+}
+
+/// Shows Settings over another app's fullscreen Space, on the screen the
+/// cursor is on. Same helpers as the spotlight, but spread over a few
+/// main-thread turns: the spotlight's window is built and promoted at launch,
+/// long before its first show, while this one is often built a moment ago.
+/// The window server applies collection behavior and CGS Space membership
+/// asynchronously, so ordering a just-built window front in the same turn
+/// put it on the desktop Space, and activating the app then switched the
+/// user there (the "opens in some random window" bug). So: place, promote
+/// and join first; show a beat later; join once more after it is up.
+#[cfg(target_os = "macos")]
+pub async fn show_over_fullscreen(app: tauri::AppHandle, window: tauri::Window) {
+    let w = window.clone();
+    let _ = app.run_on_main_thread(move || place_centered_overlay(&w));
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    let w = window.clone();
+    let _ = app.run_on_main_thread(move || dock::show_over_fullscreen_spaces(&w));
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let _ = app.run_on_main_thread(move || dock::join_fullscreen_space(&window));
+}
 
 #[tauri::command]
 pub fn dock_get_state(app: tauri::AppHandle) -> DockState {
@@ -939,6 +1064,58 @@ pub async fn dock_set_size(app: tauri::AppHandle, surface: String, size: u32) ->
     Ok(load_state(&app))
 }
 
+/// Update the taskbar-style Dock's macOS-inspired preferences. State is kept
+/// in the shared CoolDesk config so the main app and standalone CoolDock use
+/// the same values.
+#[tauri::command(rename_all = "snake_case")]
+pub fn dock_set_preferences(
+    app: tauri::AppHandle,
+    size: Option<u32>,
+    side: Option<String>,
+    magnification: Option<u8>,
+    background_color: Option<String>,
+    item_color: Option<String>,
+    text_color: Option<String>,
+    auto_hide: Option<bool>,
+    animate_opening: Option<bool>,
+    show_running_indicators: Option<bool>,
+    item_style: Option<String>,
+) -> Result<DockState, String> {
+    // "glass" (dock and item color) is the colorless macOS-style preset:
+    // translucent, following the system's light/dark appearance (dockbar.css).
+    for color in [background_color.as_ref(), item_color.as_ref(), text_color.as_ref().filter(|c| c.as_str() != "auto")]
+        .into_iter().flatten().filter(|c| c.as_str() != "glass")
+    {
+        if color.len() != 7 || !color.starts_with('#') || !color.bytes().skip(1).all(|b| b.is_ascii_hexdigit()) {
+            return Err("Expected a six-digit hex color".into());
+        }
+    }
+    let color_only = (background_color.is_some() || item_color.is_some() || text_color.is_some()) && size.is_none() && side.is_none()
+        && magnification.is_none() && auto_hide.is_none() && animate_opening.is_none()
+        && show_running_indicators.is_none() && item_style.is_none();
+    let st = update_surface(&app, Surface::Bar, |st| {
+        if let Some(color) = text_color { st.text_color = Some(color).filter(|c| c != "auto"); }
+        if let Some(color) = item_color { st.item_color = Some(color); }
+        if let Some(color) = background_color { st.background_color = Some(color); }
+        if let Some(size) = size { st.size = Surface::Bar.clamp_size(size); }
+        if let Some(side) = side.filter(|v| v == "top" || v == "bottom") { st.side = side; }
+        if let Some(magnification) = magnification { st.magnification = magnification.min(3); }
+        if let Some(auto_hide) = auto_hide { st.auto_hide = auto_hide; }
+        if let Some(animate) = animate_opening { st.animate_opening = animate; }
+        if let Some(indicators) = show_running_indicators { st.show_running_indicators = indicators; }
+        if let Some(style) = item_style.filter(|v| v == "labels" || v == "icons") { st.item_style = style; }
+    });
+    if !color_only && st.enabled && st.mode == "drawer" && panel_window(&app, Surface::Bar).is_some() {
+        if st.auto_hide && auto_hide == Some(true) {
+            // Leave the expanded panel to the usual cursor-leave behavior.
+        } else {
+            expand(&app, Surface::Bar, &st);
+        }
+    }
+    emit_state(&app);
+    Ok(load_state(&app))
+}
+
 /// Live resize from the sidebar's edge handle: store the new size and
 /// re-place the open panel at it. `done` (pointer released) also broadcasts
 /// the state, so Settings and other windows pick up the final size.
@@ -958,15 +1135,56 @@ pub fn dock_resize(app: tauri::AppHandle, surface: String, size: u32, done: Opti
 /// Open the full app from a panel. The panel it came from collapses, since
 /// the user is moving to the main window.
 #[tauri::command]
-pub async fn dock_open_main(app: tauri::AppHandle, from: Option<String>) {
+pub async fn dock_open_main(app: tauri::AppHandle, from: Option<String>) -> Result<(), String> {
     log::info!("[Dock] Open full app requested (from {:?})", from);
+    let standalone = crate::standalone_surface(&app).is_some();
+    if standalone {
+        tauri::async_runtime::spawn_blocking(crate::app_mode::launch_combined_app)
+            .await.map_err(|error| error.to_string())??;
+    }
     if let Some(s) = from.as_deref().and_then(|f| Surface::parse(f).ok()) {
         let st = surface_state(&app, s);
         if st.enabled && st.mode == "drawer" {
             collapse(&app, s, &st);
         }
     }
-    crate::show_main_window(&app);
+    if !standalone {
+        crate::show_main_window(&app);
+    }
+    Ok(())
+}
+
+/// Native blur behind the calling window's Glass look: the Dock's shelf, or the
+/// whole sidebar (see `dock::set_glass_backdrop`).
+/// `rect` is `[x, y, width, height, radius]` in CSS px, or None to remove it.
+/// Resolves to whether the blur is in place, so the page knows whether to
+/// draw its own opaque fallback tint.
+#[tauri::command]
+pub async fn dock_set_bar_glass(app: tauri::AppHandle, webview_window: tauri::WebviewWindow, rect: Option<[f64; 5]>) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.run_on_main_thread(move || {
+            let applied = dock::set_glass_backdrop(&webview_window.as_ref().window(), rect.map(|[x, y, w, h, r]| (x, y, w, h, r)));
+            let _ = tx.send(applied);
+        }).map_err(|e| e.to_string())?;
+        rx.await.map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, webview_window, rect);
+        Ok(false)
+    }
+}
+
+/// Whether the system is set to draw glass solid, so the settings can say why
+/// the Glass look isn't see-through.
+#[tauri::command]
+pub fn dock_glass_is_solid() -> bool {
+    #[cfg(target_os = "macos")]
+    { dock::reduce_transparency() }
+    #[cfg(not(target_os = "macos"))]
+    { false }
 }
 
 /// The bar's pill width (CSS px) whenever it changes; the open bar is re-fit
@@ -1056,10 +1274,16 @@ pub fn setup(app: &tauri::AppHandle) {
         } else {
             // The panel must exist before its handle is first hovered, and
             // building it lazily from a sync path deadlocks — create it hidden
-            // here, then start collapsed to the handle.
+            // here. An always-visible dock starts as its compact, content-width
+            // shelf; only auto-hide mode starts as the edge handle.
             let _ = ensure_panel_window(app, s);
-            collapse(app, s, st);
-            log::info!("[Dock] Restored {} handle on startup ({})", s.panel_label(), st.side);
+            if st.auto_hide {
+                collapse(app, s, st);
+                log::info!("[Dock] Restored {} handle on startup ({})", s.panel_label(), st.side);
+            } else {
+                expand(app, s, st);
+                log::info!("[Dock] Restored always-visible {} ({})", s.panel_label(), st.side);
+            }
         }
     }
 
@@ -1122,6 +1346,30 @@ pub fn setup(app: &tauri::AppHandle) {
                 let Some(window) = app_handle.get_window(label) else { continue };
                 let _ = app_handle.run_on_main_thread(move || {
                     dock::join_fullscreen_space(&window);
+                });
+            }
+        });
+    }
+
+    // Refresh bottom-edge clearance while the system Dock slides in or out.
+    #[cfg(target_os = "macos")]
+    {
+        let app_handle = app.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let s = Surface::Bar;
+            let st = surface_state(&app_handle, s);
+            if st.enabled && st.mode == "drawer" && st.side == "bottom"
+                && ACTIVE[s.idx()].load(Ordering::Relaxed) {
+                let app = app_handle.clone();
+                let _ = app_handle.run_on_main_thread(move || {
+                    let collapsed = COLLAPSED[s.idx()].load(Ordering::Relaxed);
+                    let label = if collapsed { s.handle_label() } else { s.panel_label() };
+                    let Some(win) = app.get_window(label) else { return };
+                    if let Some(frame) = mac_frame(s, &st, collapsed) {
+                        let frames = if collapsed { &HANDLE_FRAMES } else { &PANEL_FRAMES };
+                        frames.lock().unwrap()[s.idx()] = dock::set_window_frame(&win, frame);
+                    }
                 });
             }
         });
@@ -1211,7 +1459,7 @@ pub fn setup(app: &tauri::AppHandle) {
                     }
                     away_since[i] = None;
                     let st = surface_state(&app_handle, s);
-                    if st.enabled && st.mode == "drawer" {
+                    if st.enabled && st.mode == "drawer" && st.auto_hide {
                         log::info!("[Dock] Leave-intent elapsed — collapsing {}", s.panel_label());
                         collapse(&app_handle, s, &st);
                     }
@@ -1227,6 +1475,8 @@ pub fn setup(app: &tauri::AppHandle) {
         let app_handle = app.clone();
         std::thread::spawn(move || {
             let mut anchor: Option<(i32, i32)> = None;
+            let mut last_bar_colors = None;
+            let mut last_surface_layout: Option<[(bool, String, u32, bool, u8, bool, bool); 2]> = None;
             #[cfg(target_os = "macos")]
             let mut mac_dock_sig: Option<(String, bool, i64, bool)> = None;
             loop {
@@ -1250,15 +1500,37 @@ pub fn setup(app: &tauri::AppHandle) {
                     mac_dock_sig = Some(sig);
                     moved || changed
                 };
-                if !moved {
+                let state = load_state(&app_handle);
+                let layout = std::array::from_fn(|i| {
+                    let s = ALL[i];
+                    let st = state.get(s);
+                    (st.enabled, st.side.clone(), st.size, st.auto_hide, st.magnification, st.animate_opening, st.show_running_indicators)
+                });
+                let settings_changed = last_surface_layout.as_ref().is_some_and(|old| old != &layout);
+                last_surface_layout = Some(layout);
+                let colors = (state.bar.background_color.clone(), state.bar.item_color.clone(), state.bar.text_color.clone());
+                let color_changed = last_bar_colors.as_ref().is_some_and(|previous| previous != &colors);
+                last_bar_colors = Some(colors);
+                if settings_changed || color_changed {
+                    emit_state(&app_handle);
+                }
+                if !moved && !settings_changed {
                     continue;
                 }
-                let state = load_state(&app_handle);
                 for s in ALL {
                     let st = state.get(s);
                     if ACTIVE[s.idx()].load(Ordering::Relaxed) && st.enabled && st.mode == "drawer" {
-                        log::info!("[Dock] Re-anchoring {}", s.panel_label());
-                        relayout(&app_handle, s, st);
+                        if !st.auto_hide && COLLAPSED[s.idx()].load(Ordering::Relaxed) {
+                            log::info!("[Dock] Keeping {} visible (auto-hide off)", s.panel_label());
+                            expand(&app_handle, s, st);
+                        } else {
+                            log::info!("[Dock] Re-anchoring {}", s.panel_label());
+                            if COLLAPSED[s.idx()].load(Ordering::Relaxed) {
+                                relayout(&app_handle, s, st);
+                            } else {
+                                place(&app_handle, s, st);
+                            }
+                        }
                     }
                 }
             }

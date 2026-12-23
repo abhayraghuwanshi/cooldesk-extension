@@ -1,8 +1,9 @@
+import { loadBackgroundColor } from '../utils/backgroundColor';
 /**
  * ExtensionApp.jsx - Lightweight App for Chrome Extension
  * Only includes Overview page - excludes heavy app dependencies like TipTap, YJS, etc.
  */
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import './App.css';
 import '../features/onboarding/OnboardingTour.css';
@@ -24,9 +25,11 @@ import { initializeFontSize, setAndSaveFontSize } from '../utils/fontUtils';
 import { useOnboarding } from '../shared/hooks/useOnboarding';
 
 // Extension-only components
-import { OverviewDashboard } from '../faces/overview/OverviewDashboard';
-import { CustomizeMenu } from '../faces/overview/CustomizeMenu';
-import { isBoardLayout, useOverviewLayout, useOverviewVisibility } from '../faces/overview/overviewLayouts';
+import { OverviewDashboard } from '../modules/overview/OverviewDashboard';
+import { CustomizeMenu } from '../modules/overview/CustomizeMenu';
+import { TemplateEditor } from '../modules/overview/TemplateEditor';
+import { useOverviewLayout, useOverviewVisibility } from '../modules/overview/overviewLayouts';
+import { currentTheme, THEME_PRESETS } from '../shared/data/themePresets';
 import { CURATED_WALLPAPER_URLS } from '../shared/data/wallpapers';
 import { UpdateButton } from '../features/updates/UpdateButton';
 import { UpdatedNotice } from '../features/updates/UpdatedNotice';
@@ -74,18 +77,8 @@ export default function ExtensionApp() {
   const [cardEditing, setCardEditing] = useState(false);
   const [themeClass, setThemeClass] = useState(() => {
     try {
-      const savedTheme = localStorage.getItem('cooldesk-theme');
-      const body = document.body;
-      const themeClasses = [
-        'bg-ai-midnight-nebula', 'bg-cosmic-aurora', 'bg-sunset-horizon', 'bg-forest-depths',
-        'bg-minimal-dark', 'bg-ocean-depths', 'bg-cherry-blossom', 'bg-arctic-frost',
-        'bg-volcanic-ember', 'bg-neon-cyberpunk', 'bg-white-cred', 'bg-orange-warm',
-        'bg-brown-earth', 'bg-royal-purple', 'bg-golden-honey', 'bg-mint-sage', 'bg-crimson-fire'
-      ];
-      themeClasses.forEach(cls => body.classList.remove(cls));
-      const newThemeClass = `bg-${savedTheme || 'crimson-fire'}`;
-      body.classList.add(newThemeClass);
-      return newThemeClass;
+      loadBackgroundColor();
+      return `bg-${currentTheme()}`;
     } catch {
       return 'bg-crimson-fire';
     }
@@ -109,6 +102,12 @@ export default function ExtensionApp() {
     return () => window.removeEventListener('cooldesk-theme-changed', sync);
   }, []);
 
+  // A saved app palette alone doesn't imply the user replaced their
+  // template artwork. Only a deliberate background choice does that.
+  const [gradientSelected, setGradientSelected] = useState(() => {
+    try { return localStorage.getItem('cooldesk-newtab-background') === 'gradient'; }
+    catch { return false; }
+  });
   // Wallpaper settings
   const [wallpaperEnabled, setWallpaperEnabled] = useState(() => {
     try {
@@ -153,9 +152,11 @@ export default function ExtensionApp() {
     }
   }, [wallpaperEnabled, wallpaperUrl, wallpaperOpacity]);
 
-  // Auto-rotate wallpaper on new tab
+  // Only rotate on tab creation. Enabling a photo in Customize must keep that photo.
+  const initialWallpaper = useRef({ enabled: wallpaperEnabled, rotate: wallpaperAutoRotate, url: wallpaperUrl });
   useEffect(() => {
-    if (!wallpaperEnabled || !wallpaperAutoRotate) return;
+    const initial = initialWallpaper.current;
+    if (!initial.enabled || !initial.rotate) return;
     if (sessionStorage.getItem('wallpaperSessionActive')) return;
     sessionStorage.setItem('wallpaperSessionActive', 'true');
 
@@ -163,17 +164,21 @@ export default function ExtensionApp() {
 
     // Always use the curated list — these URLs get browser-cached after first load,
     // so only the first time each image is seen costs bandwidth.
-    const choices = curatedWallpapers.filter(url => url !== wallpaperUrl);
+    const choices = curatedWallpapers.filter(url => url !== initial.url);
     const pool = choices.length > 0 ? choices : curatedWallpapers;
     const nextWallpaper = pool[Math.floor(Math.random() * pool.length)];
     setWallpaperUrl(nextWallpaper);
-    try { localStorage.setItem('wallpaperUrl', nextWallpaper); } catch { }
+    try { localStorage.setItem('wallpaperUrl', nextWallpaper); } catch { /* Keep the live photo if storage is unavailable. */ }
   }, []);
 
   // One handler for the Customize menu's background controls: applies and
   // persists whichever of enabled / url / opacity / autoRotate it's given.
   const changeWallpaper = (patch) => {
     const store = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* won't persist */ } };
+    if ('background' in patch) {
+      setGradientSelected(patch.background === 'gradient');
+      store('cooldesk-newtab-background', patch.background);
+    }
     if ('enabled' in patch) { setWallpaperEnabled(patch.enabled); store('wallpaperEnabled', patch.enabled); }
     if ('url' in patch) { setWallpaperUrl(patch.url); store('wallpaperUrl', patch.url); }
     if ('opacity' in patch) { setWallpaperOpacity(patch.opacity); store('wallpaperOpacity', patch.opacity); }
@@ -186,9 +191,24 @@ export default function ExtensionApp() {
     setFontSize(size);
   };
 
+  const background = wallpaperEnabled && wallpaperUrl ? 'wallpaper' : gradientSelected ? 'gradient' : 'template';
+  // Remember the gradient for the picker without tinting the template after reset.
+  const activeTheme = background === 'gradient' ? themeClass : 'bg-ai-midnight-nebula';
+  useLayoutEffect(() => {
+    const classes = ['bg-wallpaper-custom', 'bg-white-cred', ...THEME_PRESETS.map(t => `bg-${t.id}`)];
+    for (const element of [document.documentElement, document.body]) {
+      element.classList.remove(...classes);
+      element.classList.add(activeTheme);
+    }
+  }, [activeTheme, themeClass]);
+
+  const gradient = THEME_PRESETS.find(preset => 'bg-' + preset.id === themeClass)?.preview;
+
   return (
     <ErrorBoundary>
-      <div className={`popup-wrap ${themeClass} ${wallpaperEnabled ? 'wallpaper-enabled' : ''}`} style={{
+      <div className={`popup-wrap ${activeTheme} ${wallpaperEnabled ? 'wallpaper-enabled' : ''}`} style={{
+        isolation: 'isolate',
+        background: background === 'wallpaper' ? '#000' : background === 'gradient' ? gradient : 'var(--cooldesk-background-color, #121420)',
         '--section-spacing': '24px',
         '--card-spacing': '16px',
         position: 'relative',
@@ -196,12 +216,14 @@ export default function ExtensionApp() {
       }}>
         <div className="cooldesk-container">
           {/* Main Content - Overview Only */}
-          <OverviewDashboard
-            layout={layout}
-            visible={visibleParts}
-            cardEditing={isBoardLayout(layout) && cardEditing}
-            onCardEditingDone={() => setCardEditing(false)}
-          />
+          <TemplateEditor background={background} key={layout} layout={layout} visible={visibleParts} editing={cardEditing} onDone={() => setCardEditing(false)}>
+            <OverviewDashboard
+              layout={layout}
+              visible={visibleParts}
+              cardEditing={cardEditing}
+              onCardEditingDone={() => setCardEditing(false)}
+            />
+          </TemplateEditor>
         </div>
 
         {/* Global Add Button */}
@@ -221,12 +243,12 @@ export default function ExtensionApp() {
         <div className="overview-edit-dock">
           <CustomizeMenu
             layout={layout}
-            onLayoutChange={setLayout}
+            onLayoutChange={next => { setCardEditing(false); setLayout(next); }}
             visible={visibleParts}
             onVisibleChange={setVisibleParts}
             onCustomizeCards={() => setCardEditing(true)}
             onStartTour={startOnboarding}
-            wallpaper={{ enabled: wallpaperEnabled, url: wallpaperUrl, opacity: wallpaperOpacity, autoRotate: wallpaperAutoRotate }}
+            wallpaper={{ background, enabled: wallpaperEnabled, url: wallpaperUrl, opacity: wallpaperOpacity, autoRotate: wallpaperAutoRotate }}
             onWallpaperChange={changeWallpaper}
             fontSize={fontSize}
             onFontSizeChange={handleFontSizeChange}
@@ -244,10 +266,7 @@ export default function ExtensionApp() {
               autoPlay={!isManualStart}
               wallpaperEnabled={wallpaperEnabled}
               wallpaperUrl={wallpaperUrl}
-              onWallpaperEnabledChange={(v) => {
-                setWallpaperEnabled(v);
-                localStorage.setItem('wallpaperEnabled', String(v));
-              }}
+              onWallpaperEnabledChange={enabled => changeWallpaper({ enabled, background: enabled ? 'wallpaper' : 'gradient' })}
               onWallpaperUrlChange={(v) => {
                 setWallpaperUrl(v);
                 localStorage.setItem('wallpaperUrl', v);

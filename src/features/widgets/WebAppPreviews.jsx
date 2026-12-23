@@ -226,7 +226,11 @@ function PreviewCard({ app, isTauriApp, canvasRef, unbounded, onRemove, onLayout
     const invalidateAndSync = () => { invalidateWinState(); requestSync(); };
 
     sync();
-    const interval = setInterval(sync, 250);
+    // Fallback only: scroll, resize, pan, ResizeObserver and the Tauri
+    // move/resize events below already re-sync on any real movement, so this
+    // just catches anything they miss. 250 ms meant a forced layout 4×/s for
+    // nothing; 1 s is plenty for a safety net.
+    const interval = setInterval(sync, 1000);
     window.addEventListener('scroll', requestSync, true);
     window.addEventListener('resize', invalidateAndSync);
     window.addEventListener(PAN_EVENT, requestSync);

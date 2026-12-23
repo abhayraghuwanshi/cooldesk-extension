@@ -42,6 +42,15 @@ export const FEATURES = Object.freeze([
   'vault_unlock',      // unlocked the password vault
   'dock_enabled',      // turned the side dock / bar on
   'onboarding_done',   // finished or skipped the getting-started flow
+  // The browser (Kaze Browser, and CoolDesk's own browse view): counts only,
+  // never which page, what was searched or what was downloaded.
+  'tab_opened',        // opened a new tab
+  'page_load',         // a page finished loading in a tab
+  'web_search',        // searched the web from the address bar / ⌘/
+  'board_view',        // switched to Multi view (the board)
+  'download',          // started a download
+  'history_import',    // imported history from another browser
+  'mcp_opened',        // opened the MCP page (connect AI apps)
 ]);
 const FEATURE_SET = new Set(FEATURES);
 

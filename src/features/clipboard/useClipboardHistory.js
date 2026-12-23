@@ -52,7 +52,9 @@ export function useClipboardHistory({ active = true } = {}) {
   const [items, setItems] = useState([]);
 
   const refresh = useCallback(() => {
-    invoke('clipboard_list').then(list => setItems(Array.isArray(list) ? list : [])).catch(() => setItems([]));
+    // A failed read isn't an empty list: keep showing what was there.
+    invoke('clipboard_list').then(list => setItems(Array.isArray(list) ? list : []))
+      .catch(err => console.warn('[Clipboard] list failed:', err));
   }, []);
 
   useEffect(() => {

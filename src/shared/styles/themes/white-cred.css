@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-white-cred input, 
-.bg-white-cred select, 
-.bg-white-cred textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) input, 
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) select, 
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) textarea {
   background: rgba(248, 250, 252, 0.8);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-white-cred input:focus, 
-.bg-white-cred select:focus, 
-.bg-white-cred textarea:focus {
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) input:where(:focus), 
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) select:where(:focus), 
+:is(html:where(.bg-white-cred), html :where(.bg-white-cred)) textarea:where(:focus) {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.1);
 }
 
 /* Navigation styles */

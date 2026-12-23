@@ -1,13 +1,16 @@
-import { faCog, faDatabase, faFolderOpen, faPalette, faRocket, faUsers, faWindowRestore } from '@fortawesome/free-solid-svg-icons';
+import { faBroom, faChevronDown, faCircleCheck, faCog, faDatabase, faFolderOpen, faHouse, faPalette, faRocket, faTriangleExclamation, faUser, faUsers, faWindowRestore } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useEffect, useState } from 'react';
 import logo from '../../../logo-2.png';
+import './settings.css';
 import { useClipboardStatus } from '../clipboard/useClipboardHistory';
 import { useVaultStatus } from '../vault/useVault';
 import { useDockState } from '../dock/useDockState';
-import { disableSurface, enableSurface, setSurfaceSize } from '../dock/surfaceControls';
+import { disableSurface, enableSurface, setDockPreferences, setSurfaceSize } from '../dock/surfaceControls';
 
+const SHOW_APPEARANCE = false;
 const isTauri = typeof window !== 'undefined' && !!(window.__TAURI__ || window.__TAURI_INTERNALS__);
+const isStandaloneBrowser = import.meta.env.VITE_STANDALONE_SURFACE === 'browser';
 async function tauriInvoke(cmd, args) {
   if (!isTauri) return null;
   const { invoke } = await import('@tauri-apps/api/core');
@@ -15,6 +18,8 @@ async function tauriInvoke(cmd, args) {
 }
 import { listWorkspaces } from '../../db';
 import { useSync } from '../../shared/hooks/useSync';
+import { HAS_BROWSER } from '#browser/flag';
+import { isSystemMemoryLow, pageBudgetOf } from '#browser/paneGuard';
 import { getSyncStatus } from '../../services/conditionalSync';
 import { isElectronApp } from '../../services/environmentDetector';
 import { sendMessage, storageGet, storageSet } from '../../services/extensionApi';
@@ -22,18 +27,51 @@ import { calculateNextBackupTime, deleteBackup, getBackupsDir, listBackups, read
 import { parseBackup, restoreBackup } from '../../services/backupRestore';
 import { checkHostAvailable, loadSyncConfig, toggleHostSync } from '../../services/syncConfig';
 import { setAndSaveFontFamily, setAndSaveFontSize } from '../../utils/fontUtils';
-import { isAnalyticsEnabled, setAnalyticsEnabled } from '../../services/analytics';
+import { isAnalyticsEnabled, recordFeature, setAnalyticsEnabled } from '../../services/analytics';
 import { checkForUpdate, getUpdateState, installUpdate } from '../../services/updateService';
 import { TEAM_FEATURE_ENABLED } from '../../config/features';
-import AIModelsTab from './parts/AIModelsTab';
 import ExportData from '../../shared/components/ExportData';
+import { DockOptions } from './parts/DockOptions';
+import { SpotlightOptions } from './parts/SpotlightOptions';
 import FolderIndexTab from './parts/FolderIndexTab';
+import ProfileTab from '#browser/profile';
 import TeamsTab from './parts/TeamsTab';
 import ThemesTab from './parts/ThemesTab';
+import { WorkspacesHome } from './parts/WorkspacesHome';
 import WorkspaceCleanupSettings from './parts/WorkspaceCleanupSettings';
 import { getLocale, useT } from '../../shared/i18n';
 import { LanguageSelect } from '../../shared/i18n/LanguageSelect';
+import { peekSettingsSection, useSettingsSectionRequests } from './settingsNav';
 import { availableEngines, getEngineKey, getWebSuggestEnabled, setEngineKey, setWebSuggestEnabled } from '../../shared/searchEngines';
+import { getHoldZEnabled, setHoldZEnabled } from '../spotlight/holdZ';
+import { FINDER_VIEW_AVAILABLE, getFinderViewEnabled, setFinderViewEnabled } from '../spotlight-finder/finderSetting';
+import { shortcutFromEvent } from '../../shared/shortcutKeys';
+import { Card, SectionHeader, SettingRow, SmallBtn, Toggle } from './SettingsUI';
+import { AiConnections } from '../ai/AiConnections';
+import { APP_NAME } from '../../shared/appName';
+
+// Presentational settings primitives. These live at module scope on purpose:
+// defined inside SettingsModal they became a new component type on every
+// render, so each re-render (a sync heartbeat, the memory poll, a dock update)
+// remounted the entire settings body and reset the scroll container to the
+// top. Stable identities let React reuse the DOM and keep the scroll position.
+// Only MoreToggle stays inside the component, because it reads showMore.
+
+const Row = ({ children, style }) => (
+  <div style={{
+    display: 'flex', alignItems: 'center', gap: 16,
+    padding: 16, background: 'var(--settings-surface, rgba(255,255,255,0.03))', borderRadius: 12,
+    border: '1px solid var(--settings-line, rgba(255,255,255,0.04))', transition: 'border-color 0.2s',
+    ...style
+  }}
+    onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--settings-line-hover, rgba(255,255,255,0.1))'}
+    onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--settings-line, rgba(255,255,255,0.04))'}
+  >
+    {children}
+  </div>
+);
+
+const Divider = () => <div style={{ height: 1, background: 'var(--settings-hover, rgba(255,255,255,0.06))', margin: '8px 0' }} />;
 
 export function SettingsModal({
   show,
@@ -59,9 +97,32 @@ export function SettingsModal({
   const { syncStatus: globalSyncStatus, triggerSync, lastSyncTime: globalLastSyncTime } = useSync();
 
   const [localSettings, setLocalSettings] = useState(settings || {});
-  const [activeTabId, setActiveTabId] = useState('general');
+  // A section asked for by a spotlight command (/theme, /backup…) — see settingsNav.js
+  const [requestedTabId, setRequestedTabId] = useState(() => peekSettingsSection() || (isTauri && !HAS_BROWSER ? 'home' : 'general'));
+  // Rarely used settings sit behind "More settings" on each page.
+  const [showMore, setShowMore] = useState(false);
+  useSettingsSectionRequests(setRequestedTabId);
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState('');
+  const [historyImportBusy, setHistoryImportBusy] = useState(false);
+  const [historyImportMessage, setHistoryImportMessage] = useState('');
+
+  const handleHistoryImport = async (fromChrome = false) => {
+    setHistoryImportBusy(true);
+    setHistoryImportMessage('');
+    try {
+      const count = await tauriInvoke('browser_history_import', { fromChrome });
+      if (count !== null) {
+        recordFeature('history_import');
+        setHistoryImportMessage(count ? t('st.historyImported', { count }) : t('st.historyNoNewVisits'));
+      }
+    } catch (error) {
+      setHistoryImportMessage(String(error.message || error));
+    } finally {
+      setHistoryImportBusy(false);
+    }
+  };
+
   const [workspaces, setWorkspaces] = useState([]);
   const [basicSaved, setBasicSaved] = useState(false);
 
@@ -95,6 +156,27 @@ export function SettingsModal({
 
   const [spotlightShortcut, setSpotlightShortcut] = useState('Alt+K');
   const [isRecordingShortcut, setIsRecordingShortcut] = useState(false);
+  const [holdZ, setHoldZ] = useState(getHoldZEnabled);
+  const [finderView, setFinderView] = useState(getFinderViewEnabled);
+  const updateFinderView = (enabled) => {
+    try {
+      setFinderViewEnabled(enabled);
+      setFinderView(enabled);
+      setError('');
+    } catch {
+      setError(t('st.finderViewSaveError'));
+    }
+  };
+
+  const updateHoldZ = (enabled) => {
+    try {
+      setHoldZEnabled(enabled);
+      setHoldZ(enabled);
+      setError('');
+    } catch {
+      setError(t('st.holdZSaveError'));
+    }
+  };
 
   const [autostartEnabled, setAutostartEnabled] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabledState] = useState(true);
@@ -108,19 +190,31 @@ export function SettingsModal({
   const isDesktopApp = isElectronApp();
 
   const TABS = [
+    // CoolDesk's own Settings window (no in-app browser, so no Home there).
+    ...(isTauri && !HAS_BROWSER ? [{ id: 'home', label: 'Home', icon: faHouse }] : []),
     { id: 'general',    label: t('st.tab.general'),    icon: faCog     },
-    ...(isTauri ? [{ id: 'windows', label: t('st.windows'), icon: faWindowRestore }] : []),
-    { id: 'appearance', label: t('st.tab.appearance'), icon: faPalette },
+    ...(isTauri && !isStandaloneBrowser ? [{ id: 'windows', label: `${t('st.sidebarWindow')} & ${t('st.dockWindow')}`, icon: faWindowRestore }] : []),
+    ...(isStandaloneBrowser ? [{ id: 'profile', label: t('st.tab.profile'), icon: faUser }] : []),
+    // Appearance (themes, wallpaper) is hidden while the look is fixed (App APPEARANCE_LOCKED).
+    ...(SHOW_APPEARANCE ? [{ id: 'appearance', label: t('st.tab.appearance'), icon: faPalette }] : []),
     // Local AI configures the desktop app's sidecar (models, cloud keys); in
     // the browser extension there's nothing behind it, so desktop only.
-    ...(isDesktopApp ? [{ id: 'local-ai', label: t('st.tab.localAi'), icon: faRocket }] : []),
+    ...(isDesktopApp ? [{ id: 'local-ai', label: 'AI', icon: faRocket }] : []),
     ...(isTauri ? [{ id: 'folders', label: t('st.tab.folders'), icon: faFolderOpen }] : []),
     ...(isDesktopApp && TEAM_FEATURE_ENABLED ? [{ id: 'team', label: t('st.tab.team'), icon: faUsers }] : []),
     // Sync, backups and updates — split out of General to keep it short.
     { id: 'data', label: t('st.data'), icon: faDatabase },
   ];
+  const activeTabId = TABS.some(tab => tab.id === requestedTabId) ? requestedTabId : 'general';
+  // Kaze Browser's Settings (its side panel): one page, no section tabs. The
+  // everyday rows first; Memory and Folders behind More settings. (AI apps
+  // connect from the + menu's MCP page, not here.)
+  const singlePage = isStandaloneBrowser && embedded;
+  useEffect(() => { setShowMore(false); }, [activeTabId]);
 
   const themes = [
+    { id: 'solid-color', fontFamily: 'system' },
+    { id: 'wallpaper-custom', fontFamily: 'system' },
     { id: 'ai-midnight-nebula', fontFamily: 'inter' },
     { id: 'cosmic-aurora', fontFamily: 'poppins' },
     { id: 'sunset-horizon', fontFamily: 'roboto' },
@@ -165,7 +259,7 @@ export function SettingsModal({
         setSessionTrackingEnabled(result?.sessionTracking?.enabled !== false);
       });
 
-      loadSettingsSync();
+      if (!isStandaloneBrowser) loadSettingsSync();
       loadLocalWorkspaces();
 
       (async () => {
@@ -244,56 +338,15 @@ export function SettingsModal({
     }
   };
 
-  // event.code names (KeyA, Digit1, ArrowUp, …) → the token names the Rust-side
-  // shortcut parser (global-hotkey) accepts. Physical-key based, not
-  // event.key — see handleShortcutKeyDown for why that distinction matters.
-  const codeToShortcutKey = (code) => {
-    if (code.startsWith('Key')) return code.slice(3); // KeyK -> K
-    if (code.startsWith('Digit')) return code.slice(5); // Digit1 -> 1
-    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code; // F1..F24
-    const named = {
-      Space: 'Space',
-      ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
-      Escape: 'Escape',
-      Minus: '-', Equal: '=',
-      BracketLeft: '[', BracketRight: ']', Backslash: '\\',
-      Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
-      Backquote: '`',
-      Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete', Enter: 'Enter',
-      Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
-    };
-    if (named[code]) return named[code];
-    // Last resort: strip a common prefix rather than hand the parser
-    // whatever raw event.code string macOS produced.
-    return code.replace(/^(Numpad|Intl)/, '') || code;
-  };
-
+  // Recording a new hotkey: see shortcutFromEvent (shared/shortcutKeys.js) for
+  // why it reads event.code and writes Cmd, never Meta.
   const handleShortcutKeyDown = (e) => {
     e.preventDefault();
     e.stopPropagation();
     if (e.key === 'Escape') { setIsRecordingShortcut(false); return; }
-    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-    const parts = [];
-    if (e.ctrlKey) parts.push('Ctrl');
-    if (e.shiftKey) parts.push('Shift');
-    if (e.altKey) parts.push('Alt');
-    // 'Meta' (the DOM/KeyboardEvent name for Cmd) isn't a token the Rust-side
-    // shortcut parser (global-hotkey, backing tauri-plugin-global-shortcut)
-    // recognizes — only "Cmd"/"Command"/"Super" are. A saved 'Meta+…' string
-    // isn't just silently ignored: on startup it fails shortcut registration
-    // and previously crashed the whole app (see set_spotlight_shortcut /
-    // the startup registration in lib.rs).
-    if (e.metaKey) parts.push('Cmd');
-    // event.code, not event.key: on macOS, Option (Alt) remaps what a key
-    // actually types — Option+K can produce "˚", not "k" — and event.key
-    // reflects that remapped character while event.code is the physical key,
-    // unaffected by any modifier. Recording via event.key meant any
-    // Option-combo (and Cmd+Option combos in particular) saved a shortcut
-    // string like "Alt+Cmd+˚" that the parser couldn't recognize as a key at
-    // all — "not working" with no clear reason why.
-    const key = codeToShortcutKey(e.code);
-    parts.push(key);
-    void updateSpotlightShortcut(parts.join('+') || 'Alt+K');
+    const shortcut = shortcutFromEvent(e);
+    if (!shortcut) return; // only modifiers so far
+    void updateSpotlightShortcut(shortcut);
     setIsRecordingShortcut(false);
   };
 
@@ -465,6 +518,7 @@ export function SettingsModal({
     surfaceAction(on ? enableSurface(surface) : disableSurface(surface));
   const handleSurfaceSide = (surface, side) => surfaceAction(enableSurface(surface, { side }));
   const handleSurfaceSize = (surface, size) => surfaceAction(setSurfaceSize(surface, size));
+  const handleDockPreferences = (patch) => surfaceAction(setDockPreferences(patch));
   // Sidebar widths offered (CSS px); the stored one is kept in the list even
   // if it isn't one of these (an older default, a hand-edited file).
   const SIDEBAR_WIDTHS = [280, 320, 360, 420];
@@ -537,7 +591,9 @@ export function SettingsModal({
 
       // Replace rather than merge: restoring a snapshot should land you on that
       // snapshot, not on it union'd with whatever is there now.
-      const report = await restoreBackup(parsed, { replace: true });
+      const report = await restoreBackup(parsed, {
+        replace: true, operation: 'restore', sourceName: path.split(/[/\\]/).pop(),
+      });
       setRestoreResult(report);
       setConfirmRestorePath(null);
       await refreshBackupList(); // the safety backup is now in the list
@@ -573,78 +629,14 @@ export function SettingsModal({
   };
 
   // ── Shared UI helpers ────────────────────────────────────────────────────────
+  // Row, Card, SettingRow, SectionHeader, Toggle, Divider and SmallBtn live at
+  // module scope (above) so re-renders don't remount the body and lose scroll.
+  // MoreToggle stays here because it reads showMore.
 
-  const Row = ({ children, style }) => (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 16,
-      padding: 16, background: 'rgba(255,255,255,0.03)', borderRadius: 12,
-      border: '1px solid rgba(255,255,255,0.04)', transition: 'border-color 0.2s',
-      ...style
-    }}
-      onMouseEnter={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
-      onMouseLeave={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'}
-    >
-      {children}
-    </div>
-  );
-
-  const SectionHeader = ({ title, description }) => (
-    <div style={{ marginBottom: 16 }}>
-      {title && <h3 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 4px 0', color: '#fff', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.5 }}>{title}</h3>}
-      {description && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: 0 }}>{description}</p>}
-    </div>
-  );
-
-  const Toggle = ({ checked, onChange, accentColor = '#3b82f6' }) => (
-    <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)}
-      style={{ width: 18, height: 18, accentColor, flexShrink: 0, cursor: 'pointer' }} />
-  );
-
-  const Divider = () => <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '8px 0' }} />;
-
-  const Card = ({ children }) => (
-    <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-      {children}
-    </div>
-  );
-
-  const SettingRow = ({ label, hint, right, onClick, last, style }) => (
-    <div
-      onClick={onClick}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px',
-        borderBottom: last ? 'none' : '1px solid rgba(255,255,255,0.05)',
-        cursor: onClick ? 'pointer' : 'default',
-        transition: 'background 0.15s',
-        ...style
-      }}
-      onMouseEnter={e => { if (onClick) e.currentTarget.style.background = 'rgba(255,255,255,0.03)'; }}
-      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, color: '#e5e7eb' }}>{label}</div>
-        {hint && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 2 }}>{hint}</div>}
-      </div>
-      {right && <div style={{ flexShrink: 0 }} onClick={e => e.stopPropagation()}>{right}</div>}
-    </div>
-  );
-
-  const SmallBtn = ({ children, onClick, disabled, accent }) => (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        padding: '4px 10px', borderRadius: 6, fontSize: 11, fontWeight: 500,
-        border: accent ? 'none' : '1px solid rgba(255,255,255,0.12)',
-        background: accent ? 'rgba(59,130,246,0.2)' : 'rgba(255,255,255,0.06)',
-        color: accent ? '#60a5fa' : '#cbd5e1',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.4 : 1,
-        whiteSpace: 'nowrap',
-        transition: 'background 0.15s'
-      }}
-    >
-      {children}
+  const MoreToggle = () => (
+    <button type="button" className={`st-more${showMore ? ' is-open' : ''}`} onClick={() => setShowMore(v => !v)} aria-expanded={showMore}>
+      {showMore ? 'Fewer settings' : 'More settings'}
+      <FontAwesomeIcon icon={faChevronDown} />
     </button>
   );
 
@@ -652,30 +644,99 @@ export function SettingsModal({
 
   if (!show) return null;
 
+  // General's "More" rows; on the single page they sit under More settings.
+  const moreSection = (
+          <section>
+            {/* On the single page the More settings switch already heads these. */}
+            {!singlePage && <SectionHeader title="More" />}
+            <Card>
+              {isDesktopApp && !isStandaloneBrowser && (
+                <SettingRow
+                  label={t('st.holdZ')}
+                  hint={t('st.holdZHint', { app: APP_NAME })}
+                  right={<Toggle label={t('st.holdZ')} checked={holdZ} onChange={updateHoldZ} accentColor="var(--accent-primary)" />}
+                  onClick={() => updateHoldZ(!holdZ)}
+                />
+              )}
+              {FINDER_VIEW_AVAILABLE && isDesktopApp && !isStandaloneBrowser && (
+                <SettingRow
+                  label={t('st.finderView')}
+                  hint={t('st.finderViewHint')}
+                  right={<Toggle label={t('st.finderView')} checked={finderView} onChange={updateFinderView} accentColor="var(--accent-primary)" />}
+                  onClick={() => updateFinderView(!finderView)}
+                />
+              )}
+              {!isStandaloneBrowser && (
+                <SettingRow
+                  label={t('st.autoGroup')}
+                  hint={t('st.autoGroupHint')}
+                  right={<Toggle checked={autoGroupEnabled} onChange={handleToggleAutoGroup} accentColor="#22c55e" />}
+                  onClick={() => handleToggleAutoGroup(!autoGroupEnabled)}
+                />
+              )}
+              <SettingRow
+                label={t('st.sessionTracking')}
+                hint={t('st.sessionTrackingHint')}
+                right={<Toggle checked={sessionTrackingEnabled} onChange={handleToggleSessionTracking} />}
+                onClick={() => handleToggleSessionTracking(!sessionTrackingEnabled)}
+                last={!(isTauri && clipboardStatus?.enabled)}
+              />
+              {isTauri && clipboardStatus?.enabled && (
+                <>
+                  <SettingRow
+                    label={t('st.skipSecrets')}
+                    hint={t('st.skipSecretsHint')}
+                    right={<Toggle checked={clipboardSkipSecrets} onChange={v => updateClipboardFilters({ skipSecrets: v })} accentColor="#22c55e" />}
+                    onClick={() => updateClipboardFilters({ skipSecrets: !clipboardSkipSecrets })}
+                    
+                  />
+                  {[
+                    ['image', t('st.recordImages'), t('st.recordImagesHint')],
+                    ['code', t('st.recordCode'), t('st.recordCodeHint')],
+                    ['files', t('st.recordFiles'), t('st.recordFilesHint')],
+                  ].map(([kind, label, hint], i, arr) => (
+                    <SettingRow
+                      key={kind}
+                      label={label}
+                      hint={hint}
+                      right={<Toggle checked={!clipboardSkipKinds.includes(kind)} onChange={v => toggleClipboardKind(kind, v)} accentColor="#22c55e" />}
+                      onClick={() => toggleClipboardKind(kind, clipboardSkipKinds.includes(kind))}
+                      
+                      last={i === arr.length - 1}
+                    />
+                  ))}
+                </>
+              )}
+            </Card>
+          </section>
+  );
+
   // In a tab the overlay is dropped and the panel fills the tab's sheet.
   const Overlay = embedded ? EmbeddedFrame : ModalOverlay;
   return (
     <Overlay onClose={onClose}>
-      <div className="modal-content" style={embedded ? {
+      <div className={embedded ? 'settings-sheet' : 'modal-content'} style={embedded ? {
         width: '100%', height: '100%',
         display: 'flex', overflow: 'hidden',
-        color: '#fff', fontFamily: 'inherit'
+        color: 'var(--settings-text, #fff)', fontFamily: 'inherit'
       } : {
         width: '100%', maxWidth: '960px', height: '82vh',
-        background: 'rgba(20, 20, 30, 0.92)',
-        backdropFilter: 'blur(24px)',
+        // Solid neutral grey: a see-through panel let the wallpaper theme
+        // show behind it as a blue wash.
+        background: '#1c1c1e',
         borderRadius: '20px',
-        border: '1px solid rgba(255,255,255,0.08)',
+        border: '1px solid var(--settings-line, rgba(255,255,255,0.08))',
         boxShadow: '0 24px 72px -12px rgba(0,0,0,0.5)',
         display: 'flex', overflow: 'hidden',
-        color: '#fff', fontFamily: 'inherit'
+        color: 'var(--settings-text, #fff)', fontFamily: 'inherit'
       }}>
 
-        {/* Sidebar */}
-        <div style={{
+        {/* Sidebar (the section tabs; none on the single page) */}
+        {!singlePage && (
+        <div className="settings-sidebar" style={embedded ? undefined : {
           width: '200px', flexShrink: 0,
-          background: 'rgba(255,255,255,0.02)',
-          borderRight: '1px solid rgba(255,255,255,0.06)',
+          background: 'var(--settings-surface, rgba(255,255,255,0.02))',
+          borderRight: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
           display: 'flex', flexDirection: 'column',
           padding: '20px 12px'
         }}>
@@ -688,54 +749,79 @@ export function SettingsModal({
               style={{ width: 30, height: 30, borderRadius: 8, objectFit: 'contain', flexShrink: 0 }}
             />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', lineHeight: 1.2 }}>CoolDesk</div>
-              <div style={{ fontSize: 10, opacity: 0.4, color: '#fff' }}>{t('st.title')}</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--settings-text, #fff)', lineHeight: 1.2 }}>{APP_NAME}</div>
+              <div style={{ fontSize: 10, opacity: 0.4, color: 'var(--settings-text, #fff)' }}>{t('st.title')}</div>
             </div>
           </div>
           )}
 
           {/* Nav */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+          {!embedded && <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
             {TABS.map(tab => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTabId(tab.id)}
+                aria-current={activeTabId === tab.id ? 'page' : undefined}
+                onClick={() => setRequestedTabId(tab.id)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '10px 12px', borderRadius: 10, border: 'none',
-                  background: activeTabId === tab.id ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
-                  color: activeTabId === tab.id ? '#60a5fa' : '#9ca3af',
+                  background: activeTabId === tab.id ? 'var(--settings-selected, rgba(255, 255, 255, 0.1))' : 'transparent',
+                  color: activeTabId === tab.id ? 'var(--settings-accent, #f4f4f5)' : 'var(--settings-muted, #9ca3af)',
                   fontSize: 13, fontWeight: activeTabId === tab.id ? 600 : 500,
                   cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s',
                   position: 'relative'
                 }}
-                onMouseEnter={e => { if (activeTabId !== tab.id) { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = '#e5e7eb'; } }}
-                onMouseLeave={e => { if (activeTabId !== tab.id) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#9ca3af'; } }}
+                onMouseEnter={e => { if (activeTabId !== tab.id) { e.currentTarget.style.background = 'var(--settings-hover, rgba(255,255,255,0.04))'; e.currentTarget.style.color = 'var(--settings-text, #e5e7eb)'; } }}
+                onMouseLeave={e => { if (activeTabId !== tab.id) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--settings-muted, #9ca3af)'; } }}
               >
                 <FontAwesomeIcon icon={tab.icon} style={{ width: 14, opacity: 0.8 }} />
                 {tab.label}
                 {activeTabId === tab.id && (
                   <div style={{
                     position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)',
-                    width: 3, height: '60%', background: '#60a5fa', borderRadius: '4px 0 0 4px'
+                    width: 3, height: '60%', background: 'var(--settings-accent, #f4f4f5)', borderRadius: '4px 0 0 4px'
                   }} />
                 )}
               </button>
             ))}
-          </div>
+          </div>}
+          {embedded && (
+            // The sections as quiet tabs (the Library's filter look), not a
+            // drop-down: you see where you are and what else there is.
+            <div className="st-nav" role="tablist" aria-label={t('st.title')}
+              onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                const i = TABS.findIndex(tab => tab.id === activeTabId);
+                const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+                e.preventDefault();
+                setRequestedTabId(next.id);
+                requestAnimationFrame(() => e.currentTarget?.querySelector?.('[aria-selected="true"]')?.focus());
+              }}>
+              {TABS.map(tab => (
+                <button key={tab.id} type="button" role="tab" aria-selected={activeTabId === tab.id} tabIndex={activeTabId === tab.id ? 0 : -1}
+                  className="st-navtab" onClick={() => setRequestedTabId(tab.id)}>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Footer */}
-          <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div className="settings-sidebar-footer" style={{
+            display: 'flex', flexDirection: 'column', gap: 4,
+            borderTop: embedded ? undefined : '1px solid rgba(255,255,255,0.06)',
+            paddingTop: embedded ? undefined : 12,
+          }}>
             {onStartOnboarding && (
               <button
                 onClick={() => { onStartOnboarding(); onClose(); }}
                 style={{
                   width: '100%', padding: '8px 12px', borderRadius: 8, border: 'none',
-                  background: 'transparent', color: 'rgba(255,255,255,0.35)',
+                  background: 'transparent', color: 'var(--settings-muted, rgba(255,255,255,0.35))',
                   fontSize: 12, cursor: 'pointer', textAlign: 'left', transition: 'all 0.15s'
                 }}
-                onMouseEnter={e => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'rgba(255,255,255,0.35)'; e.currentTarget.style.background = 'transparent'; }}
+                onMouseEnter={e => { e.currentTarget.style.color = 'var(--settings-text, #fff)'; e.currentTarget.style.background = 'var(--settings-hover, rgba(255,255,255,0.04))'; }}
+                onMouseLeave={e => { e.currentTarget.style.color = 'var(--settings-muted, rgba(255,255,255,0.35))'; e.currentTarget.style.background = 'transparent'; }}
               >
                 {t('st.gettingStarted')}
               </button>
@@ -746,33 +832,38 @@ export function SettingsModal({
               onClick={onClose}
               style={{
                 width: '100%', padding: '8px 12px', borderRadius: 8,
-                border: '1px solid rgba(255,255,255,0.06)',
-                background: 'rgba(0,0,0,0.15)', color: '#9ca3af',
+                border: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
+                background: 'rgba(0,0,0,0.15)', color: 'var(--settings-muted, #9ca3af)',
                 cursor: 'pointer', fontSize: 12, fontWeight: 500, transition: 'all 0.15s'
               }}
-              onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#fff'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,0,0,0.15)'; e.currentTarget.style.color = '#9ca3af'; }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--settings-hover, rgba(255,255,255,0.05))'; e.currentTarget.style.color = 'var(--settings-text, #fff)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,0,0,0.15)'; e.currentTarget.style.color = 'var(--settings-muted, #9ca3af)'; }}
             >
               {t('st.close')}
             </button>
             )}
           </div>
         </div>
+        )}
 
         {/* Content */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
 
-          {/* Header */}
-          <div style={{
-            height: 56, borderBottom: '1px solid rgba(255,255,255,0.06)',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 28px',
+          {/* Header (the single page sits under its panel's own title: only
+              a status line, when there is one) */}
+          {(!singlePage || error) && (
+          <div className={`settings-heading${error ? ' has-status' : ''}`} style={{
+            height: 56, borderBottom: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
+            display: embedded ? undefined : 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 var(--settings-padding, 28px)',
             flexShrink: 0
           }}>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#fff' }}>
+            {!singlePage && (
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--settings-text, #fff)' }}>
               {TABS.find(tab => tab.id === activeTabId)?.label}
             </h2>
+            )}
             {error && (
-              <div style={{
+              <div role="status" style={{
                 fontSize: 12, padding: '4px 12px', borderRadius: 99, maxWidth: 320,
                 background: error.includes('success') || error.includes('latest') ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
                 color: error.includes('success') || error.includes('latest') ? '#4ade80' : '#f87171',
@@ -782,35 +873,30 @@ export function SettingsModal({
               </div>
             )}
           </div>
+          )}
 
           {/* Scrollable body */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '28px' }}>
+          <div className={`settings-scroll${singlePage ? ' is-single-page' : ''}`} style={{ flex: 1, overflowY: 'auto', padding: embedded ? undefined : '28px' }}>
+
+            {activeTabId === 'home' && <WorkspacesHome />}
 
             {/* ── GENERAL ─────────────────────────────────────────────────────── */}
-            {activeTabId === 'general' && (
+            {(singlePage || activeTabId === 'general') && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
 
                 {/* Language — same preference as the new tab's Customize panel */}
+                {/* Language and web search — the engine Spotlight searches
+                    with and suggests from (shared/searchEngines.js), and an off
+                    switch for the suggestions, which send what you type to it. */}
                 <section>
-                  <SectionHeader title={t('st.language')} />
                   <Card>
                     <SettingRow
                       label={t('st.language')}
-                      hint={t('st.languageHint')}
+                      hint={t('st.languageHint', { app: APP_NAME })}
                       right={
                         <LanguageSelect className="mac-select" />
                       }
-                      last
                     />
-                  </Card>
-                </section>
-
-                {/* Web search — the engine Spotlight searches with and suggests
-                    from (shared/searchEngines.js), and an off switch for the
-                    suggestions, which send what you type to that engine. */}
-                <section>
-                  <SectionHeader title={t('st.webSearch')} />
-                  <Card>
                     <SettingRow
                       label={t('st.searchEngine')}
                       hint={t('st.searchEngineHint')}
@@ -837,23 +923,19 @@ export function SettingsModal({
                   </Card>
                 </section>
 
-                {/* Spotlight — desktop only */}
-                {isDesktopApp && (
+                {/* Spotlight's global hotkey — desktop app only (Kaze Browser has none) */}
+                {isDesktopApp && !isStandaloneBrowser && (
                   <section>
                     <SectionHeader title={t('st.spotlightShortcut')} />
                     <Card>
                       <SettingRow
                         label={t('st.hotkey')}
                         hint={isRecordingShortcut ? t('st.hotkeyRecording') : t('st.hotkeyHint')}
+                        keepHint={isRecordingShortcut}
                         right={
                           isRecordingShortcut ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <div style={{
-                                padding: '4px 12px', borderRadius: 6, fontSize: 11,
-                                border: '1px solid rgba(96,165,250,0.6)',
-                                background: 'rgba(59,130,246,0.1)', color: '#93c5fd',
-                                animation: 'pulse 1.2s ease-in-out infinite'
-                              }}>
+                              <div className="st-recording" role="status">
                                 {t('st.waitingKeys')}
                               </div>
                               <SmallBtn onClick={() => setIsRecordingShortcut(false)}>{t('st.cancel')}</SmallBtn>
@@ -864,9 +946,9 @@ export function SettingsModal({
                                 {(spotlightShortcut || 'Alt+K').split('+').map(part => (
                                   <span key={part} style={{
                                     padding: '2px 6px', borderRadius: 4, fontSize: 11,
-                                    background: 'rgba(255,255,255,0.06)',
-                                    border: '1px solid rgba(255,255,255,0.14)',
-                                    color: '#e5e7eb'
+                                    background: 'var(--settings-hover, rgba(255,255,255,0.06))',
+                                    border: '1px solid var(--settings-line, rgba(255,255,255,0.14))',
+                                    color: 'var(--settings-text, #e5e7eb)'
                                   }}>{part}</span>
                                 ))}
                               </div>
@@ -880,32 +962,21 @@ export function SettingsModal({
                   </section>
                 )}
 
-                {/* Behaviour */}
+                {/* Behaviour (its rows are all app-only) */}
+                {isTauri && (
                 <section>
                   <SectionHeader title={t('st.behaviour')} />
                   <Card>
-                    <SettingRow
-                      label={t('st.autoGroup')}
-                      hint={t('st.autoGroupHint')}
-                      right={<Toggle checked={autoGroupEnabled} onChange={handleToggleAutoGroup} accentColor="#22c55e" />}
-                      onClick={() => handleToggleAutoGroup(!autoGroupEnabled)}
-                    />
-                    <SettingRow
-                      label={t('st.sessionTracking')}
-                      hint={t('st.sessionTrackingHint')}
-                      right={<Toggle checked={sessionTrackingEnabled} onChange={handleToggleSessionTracking} />}
-                      onClick={() => handleToggleSessionTracking(!sessionTrackingEnabled)}
-                      last={!isTauri}
-                    />
                     {isTauri && (
                       <SettingRow
                         label={t('st.launchAtLogin')}
-                        hint={t('st.launchAtLoginHint')}
+                        hint={t('st.launchAtLoginHint', { app: APP_NAME })}
                         right={<Toggle checked={autostartEnabled} onChange={handleAutostartToggle} accentColor="#22c55e" />}
                         onClick={() => handleAutostartToggle(!autostartEnabled)}
                       />
                     )}
-                    {isTauri && (
+                    {/* The vault lives in CoolDesk's side dock, which Kaze Browser doesn't have. */}
+                    {isTauri && !isStandaloneBrowser && (
                       <SettingRow
                         label={t('st.passwords')}
                         hint={t('st.passwordsHint')}
@@ -916,90 +987,105 @@ export function SettingsModal({
                     {isTauri && (
                       <SettingRow
                         label={t('st.clipboard')}
-                        hint={t('st.clipboardHint')}
+                        hint={t(isStandaloneBrowser ? 'st.clipboardHintBrowser' : 'st.clipboardHint')}
                         right={<Toggle checked={!!clipboardStatus?.enabled} onChange={handleClipboardToggle} accentColor="#22c55e" />}
                         onClick={() => handleClipboardToggle(!clipboardStatus?.enabled)}
-                        last={!clipboardStatus?.enabled}
+                        last
                       />
-                    )}
-                    {isTauri && clipboardStatus?.enabled && (
-                      <>
-                        <SettingRow
-                          label={t('st.skipSecrets')}
-                          hint={t('st.skipSecretsHint')}
-                          right={<Toggle checked={clipboardSkipSecrets} onChange={v => updateClipboardFilters({ skipSecrets: v })} accentColor="#22c55e" />}
-                          onClick={() => updateClipboardFilters({ skipSecrets: !clipboardSkipSecrets })}
-                          style={{ paddingLeft: 28 }}
-                        />
-                        {[
-                          ['image', t('st.recordImages'), t('st.recordImagesHint')],
-                          ['code', t('st.recordCode'), t('st.recordCodeHint')],
-                          ['files', t('st.recordFiles'), t('st.recordFilesHint')],
-                        ].map(([kind, label, hint], i, arr) => (
-                          <SettingRow
-                            key={kind}
-                            label={label}
-                            hint={hint}
-                            right={<Toggle checked={!clipboardSkipKinds.includes(kind)} onChange={v => toggleClipboardKind(kind, v)} accentColor="#22c55e" />}
-                            onClick={() => toggleClipboardKind(kind, clipboardSkipKinds.includes(kind))}
-                            style={{ paddingLeft: 28 }}
-                            last={i === arr.length - 1}
-                          />
-                        ))}
-                      </>
                     )}
                   </Card>
                 </section>
+                )}
 
+                {isTauri && HAS_BROWSER && !singlePage && <MemoryUsage UI={{ Card, SettingRow, SectionHeader, SmallBtn }} />}
+
+                {!singlePage && <MoreToggle />}
+                {!singlePage && showMore && moreSection}
               </div>
             )}
 
+            {/* Single page: Profile follows the everyday settings. */}
+            {singlePage && (
+              <section>
+                <SectionHeader title={t('st.tab.profile')} />
+                <ProfileTab googleAvailable={isTauri} />
+              </section>
+            )}
+
             {/* ── DATA — sync, backups, updates ───────────────────────────────── */}
-            {activeTabId === 'data' && (
+            {(singlePage || activeTabId === 'data') && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
 
                 {/* Sync */}
-                <section>
-                  <SectionHeader title={t('st.sync')} />
-                  <Card>
-                    <SettingRow
-                      label={t('st.desktopSync')}
-                      hint={t('st.desktopSyncHint')}
-                      right={<Toggle checked={hostSyncEnabled} onChange={handleToggleHostSync} />}
-                      onClick={() => handleToggleHostSync(!hostSyncEnabled)}
-                    />
-                    <SettingRow
-                      label={
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {t('st.status')}
-                          <span style={{
-                            width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
-                            background: !hostSyncEnabled ? '#475569' : syncStatus?.hostAvailable ? '#4ade80' : syncStatus?.hostAvailable === false ? '#ef4444' : '#fbbf24'
-                          }} />
-                        </span>
-                      }
-                      hint={!hostSyncEnabled ? t('st.syncDisabled') : syncStatus?.hostAvailable ? t('st.appConnected') : syncStatus?.hostAvailable === false ? t('st.appNotFound') : t('st.checking')}
-                      right={
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          {hostSyncEnabled && !syncStatus?.hostAvailable && (
-                            <SmallBtn onClick={() => loadSettingsSync(true)} disabled={syncConfigLoading}>
-                              {syncConfigLoading ? t('st.checking') : t('st.retry')}
+                {!isStandaloneBrowser && (
+                  <section>
+                    <SectionHeader title={t('st.sync')} />
+                    <Card>
+                      <SettingRow
+                        label={t('st.desktopSync')}
+                        hint={t('st.desktopSyncHint')}
+                        right={<Toggle checked={hostSyncEnabled} onChange={handleToggleHostSync} />}
+                        onClick={() => handleToggleHostSync(!hostSyncEnabled)}
+                      />
+                      <SettingRow
+                        label={
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            {t('st.status')}
+                            <span style={{
+                              width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+                              background: !hostSyncEnabled ? '#475569' : syncStatus?.hostAvailable ? '#4ade80' : syncStatus?.hostAvailable === false ? '#ef4444' : '#fbbf24'
+                            }} />
+                          </span>
+                        }
+                        keepHint
+                        hint={!hostSyncEnabled ? t('st.syncDisabled') : syncStatus?.hostAvailable ? t('st.appConnected') : syncStatus?.hostAvailable === false ? t('st.appNotFound') : t('st.checking')}
+                        right={
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {hostSyncEnabled && !syncStatus?.hostAvailable && (
+                              <SmallBtn onClick={() => loadSettingsSync(true)} disabled={syncConfigLoading}>
+                                {syncConfigLoading ? t('st.checking') : t('st.retry')}
+                              </SmallBtn>
+                            )}
+                            <SmallBtn
+                              onClick={triggerSync}
+                              disabled={globalSyncStatus === 'syncing' || !syncStatus?.hostAvailable}
+                              accent
+                            >
+                              <FontAwesomeIcon icon={faDatabase} spin={globalSyncStatus === 'syncing'} style={{ marginRight: 4 }} />
+                              {globalSyncStatus === 'syncing' ? t('st.syncing') : globalLastSyncTime ? t('st.syncedAt', { time: new Date(globalLastSyncTime).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }) }) : t('st.syncNow')}
                             </SmallBtn>
-                          )}
-                          <SmallBtn
-                            onClick={triggerSync}
-                            disabled={globalSyncStatus === 'syncing' || !syncStatus?.hostAvailable}
-                            accent
-                          >
-                            <FontAwesomeIcon icon={faDatabase} spin={globalSyncStatus === 'syncing'} style={{ marginRight: 4 }} />
-                            {globalSyncStatus === 'syncing' ? t('st.syncing') : globalLastSyncTime ? t('st.syncedAt', { time: new Date(globalLastSyncTime).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }) }) : t('st.syncNow')}
-                          </SmallBtn>
-                        </div>
-                      }
-                      last
-                    />
-                  </Card>
-                </section>
+                          </div>
+                        }
+                        last
+                      />
+                    </Card>
+                  </section>
+                )}
+
+                {isTauri && isStandaloneBrowser && !singlePage && <MoreToggle />}
+                {isTauri && isStandaloneBrowser && (showMore || singlePage) && (
+                  <section>
+                    <SectionHeader title={t('st.historyImportTitle')} />
+                    <Card>
+                      <SettingRow
+                        label={t('st.historyImportChrome')}
+                        hint={t('st.historyImportChromeHint')}
+                        right={<SmallBtn disabled={historyImportBusy} onClick={() => handleHistoryImport(true)}>
+                          {t('st.historyImportOpenChromeProfile')}
+                        </SmallBtn>}
+                      />
+                      <SettingRow
+                        label={t('st.historyImportLabel')}
+                        hint={t('st.historyImportHint')}
+                        right={<SmallBtn disabled={historyImportBusy} onClick={() => handleHistoryImport()}>
+                          {t(historyImportBusy ? 'st.historyImporting' : 'st.historyImportChoose')}
+                        </SmallBtn>}
+                        last
+                      />
+                    </Card>
+                    {historyImportMessage && <p role="status">{historyImportMessage}</p>}
+                  </section>
+                )}
 
                 {/* Data — Backup is a desktop-app feature. The extension's service
                     worker can't hold a reliable schedule, so auto-backup only
@@ -1018,15 +1104,10 @@ export function SettingsModal({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <Toggle checked={autoBackupEnabled} onChange={handleToggleAutoBackup} />
                           {autoBackupEnabled && (
-                            <div style={{ display: 'flex', gap: 4 }}>
+                            <div className="st-seg" role="radiogroup" aria-label="Backup frequency">
                               {['daily', 'weekly', 'monthly'].map(f => (
-                                <button key={f} onClick={() => handleBackupFrequencyChange(f)} style={{
-                                  padding: '2px 7px', borderRadius: 4, fontSize: 10, fontWeight: 500,
-                                  border: backupFrequency === f ? '1px solid #3b82f6' : '1px solid rgba(255,255,255,0.1)',
-                                  background: backupFrequency === f ? 'rgba(59,130,246,0.2)' : 'transparent',
-                                  color: backupFrequency === f ? '#60a5fa' : 'rgba(255,255,255,0.4)',
-                                  cursor: 'pointer'
-                                }}>{t(`st.freq.${f}`)}</button>
+                                <button key={f} type="button" role="radio" aria-checked={backupFrequency === f}
+                                  onClick={() => handleBackupFrequencyChange(f)}>{t(`st.freq.${f}`)}</button>
                               ))}
                             </div>
                           )}
@@ -1046,11 +1127,11 @@ export function SettingsModal({
                   {isTauri && showBackupList && (
                     <div style={{
                       marginTop: 8, padding: '10px 12px', borderRadius: 12,
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid rgba(255,255,255,0.06)',
+                      background: 'var(--settings-surface, rgba(255,255,255,0.03))',
+                      border: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
                     }}>
                       {savedBackups.length === 0 ? (
-                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                        <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.4))' }}>
                           {t('st.noBackups')}
                         </div>
                       ) : (
@@ -1061,16 +1142,16 @@ export function SettingsModal({
                               <div key={b.path} style={{
                                 display: 'flex', alignItems: 'center', gap: 8,
                                 padding: '6px 4px', fontSize: 11,
-                                borderBottom: '1px solid rgba(255,255,255,0.04)',
+                                borderBottom: '1px solid var(--settings-line, rgba(255,255,255,0.04))',
                               }}>
                                 <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div style={{ color: '#cbd5e1' }}>
+                                  <div style={{ color: 'var(--settings-text, #cbd5e1)' }}>
                                     {new Date(b.modified).toLocaleString(getLocale(), {
                                       year: 'numeric', month: 'short', day: 'numeric',
                                       hour: '2-digit', minute: '2-digit',
                                     })}
                                   </div>
-                                  <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 10 }}>
+                                  <div style={{ color: 'var(--settings-muted, rgba(255,255,255,0.3))', fontSize: 10 }}>
                                     {(b.size / 1024).toFixed(0)} KB
                                   </div>
                                 </div>
@@ -1104,7 +1185,7 @@ export function SettingsModal({
                       )}
 
                       {restoreResult && (
-                        <div style={{ marginTop: 8, fontSize: 11, lineHeight: 1.6, color: 'rgba(255,255,255,0.5)' }}>
+                        <div style={{ marginTop: 8, fontSize: 11, lineHeight: 1.6, color: 'var(--settings-muted, rgba(255,255,255,0.5))' }}>
                           <div>{t('st.rowsRestored', { n: restoreResult.written })}{restoreResult.skipped ? t('st.rowsSkipped', { n: restoreResult.skipped }) : ''}</div>
                           {restoreResult.compatibility === 'upgrade' && (
                             <div>{t('st.migrated', { from: restoreResult.dbVersion, to: restoreResult.currentVersion })}</div>
@@ -1136,6 +1217,7 @@ export function SettingsModal({
                   <Card>
                     <SettingRow
                       label={<span>{t('st.version')} <span style={{ opacity: 0.45, fontWeight: 400 }}>v{extensionVersion}</span></span>}
+                      keepHint
                       hint={updateAvailable ? (latestVersion ? t('st.updateAvailable', { v: latestVersion }) : t('st.newVersionReady')) : t('st.upToDate')}
                       right={
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -1158,13 +1240,13 @@ export function SettingsModal({
                         label={t('st.analytics')}
                         hint={
                           <span>
-                            {t('st.analyticsHint')}{' '}
+                            {t('st.analyticsHint', { app: APP_NAME })}{' '}
                             <a
                               href="https://cool-desk.com/privacy-details"
                               target="_blank"
                               rel="noreferrer"
                               onClick={e => e.stopPropagation()}
-                              style={{ color: '#60a5fa', textDecoration: 'none' }}
+                              style={{ color: 'var(--settings-link, #f4f4f5)', textDecoration: 'underline' }}
                             >
                               {t('st.learnMore')}
                             </a>
@@ -1258,9 +1340,13 @@ export function SettingsModal({
                     </Card>
                   </section>
                 )}
+                {isTauri && dockState?.bar?.enabled && <DockOptions bar={dockState.bar} onChange={handleDockPreferences} />}
+                {isTauri && !HAS_BROWSER && <SpotlightOptions />}
 
               </div>
             )}
+
+            {!singlePage && activeTabId === 'profile' && <ProfileTab googleAvailable={isTauri} />}
 
             {/* ── APPEARANCE ──────────────────────────────────────────────────── */}
             {activeTabId === 'appearance' && (
@@ -1286,17 +1372,14 @@ export function SettingsModal({
 
 
             {/* ── LOCAL AI ────────────────────────────────────────────────────── */}
-            {activeTabId === 'local-ai' && (
+            {!singlePage && activeTabId === 'local-ai' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-                <section>
-                  <SectionHeader title={t('st.aiModels')} description={t('st.aiModelsDesc')} />
-                  <AIModelsTab />
-                </section>
+                <AiConnections />
               </div>
             )}
 
             {/* ── FOLDERS & INDEX ─────────────────────────────────────────────── */}
-            {activeTabId === 'folders' && (
+            {!singlePage && activeTabId === 'folders' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                 <section>
                   <SectionHeader title={t('st.tab.folders')} description={t('st.foldersDesc')} />
@@ -1315,6 +1398,25 @@ export function SettingsModal({
               </div>
             )}
 
+            {/* Single page: everything else, on request. */}
+            {singlePage && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                <MoreToggle />
+                {showMore && (
+                  <>
+                    {isTauri && HAS_BROWSER && <MemoryUsage UI={{ Card, SettingRow, SectionHeader, SmallBtn }} />}
+                    {moreSection}
+                    {isTauri && (
+                      <section>
+                        <SectionHeader title={t('st.tab.folders')} />
+                        <FolderIndexTab />
+                      </section>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
           </div>
         </div>
       </div>
@@ -1330,7 +1432,7 @@ function ModalOverlay({ onClose, children }) {
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{
         position: 'fixed', inset: 0, zIndex: 20000,
-        background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)',
+        background: 'rgba(0,0,0,0.55)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: '20px', animation: 'fadeIn 0.2s ease'
       }}
@@ -1345,3 +1447,160 @@ function EmbeddedFrame({ children }) {
   return <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>{children}</div>;
 }
 
+
+// Settings → General: what CoolDesk costs the Mac right now — the same
+// numbers as the toolbar's memory meter (browser_pane_stats), polled only
+// while this page is open.
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+const fmtBytes = (b) => (b == null ? '–' : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.round(b / MB)} MB`);
+
+// Plain-language memory management. The numbers above are the same the toolbar
+// meter shows; here they also get a verdict a non-technical user can act on,
+// a picture of where the memory is going, and a one-tap way to free the
+// background pages (same thing the pane guard does on its own when memory
+// runs low — see usePaneGuard).
+
+// A page is safe to sleep when it isn't playing sound or holding the camera /
+// mic (a call). Matches the pane guard's own protections.
+const sleepable = (p) => p.memory && !p.audible && !p.capturing;
+
+/** A verdict from the same thresholds as the toolbar meter. */
+function memoryVerdict(stats, pages) {
+  const budget = pageBudgetOf(stats.total_memory);
+  if (isSystemMemoryLow(stats)) {
+    return { tone: 'high', text: `Your Mac is low on memory. ${APP_NAME} is putting background tabs to sleep to keep things fast.` };
+  }
+  if (pages > budget) {
+    return { tone: 'high', text: `Pages are over their memory budget, so ${APP_NAME} is sleeping the ones you haven’t used in a while.` };
+  }
+  if (pages > budget * 0.75 || (stats.app_memory || 0) > 2 * GB) {
+    return { tone: 'warn', text: `Memory is getting heavy. ${APP_NAME} will start sleeping background tabs if it climbs further.` };
+  }
+  return { tone: 'ok', text: 'Memory looks healthy. Nothing to do.' };
+}
+
+const TONE = {
+  ok: faCircleCheck,
+  warn: faTriangleExclamation,
+  high: faTriangleExclamation,
+};
+
+/** Where the Mac's memory is going, as one bar: CoolDesk, pages, other apps,
+ *  then the rest free. Monochrome to match the rest of this surface. */
+function MemoryBar({ app, pages, total, available }) {
+  if (!total) return null;
+  const others = Math.max(0, (total - available) - app - pages);
+  const seg = (bytes, kind, label) => {
+    const pct = (bytes / total) * 100;
+    if (pct < 0.5) return null;
+    return <span key={kind} className={`st-mem-seg--${kind}`} title={`${label}: ${fmtBytes(bytes)}`} style={{ width: `${pct}%` }} />;
+  };
+  return (
+    <div>
+      <div className="st-mem-bar">
+        {seg(app, 'app', APP_NAME)}
+        {seg(pages, 'pages', 'Pages')}
+        {seg(others, 'others', 'Other apps')}
+      </div>
+      <div className="st-mem-legend">
+        <span><i className="st-mem-key st-mem-key--app" />{APP_NAME}</span>
+        <span><i className="st-mem-key st-mem-key--pages" />Pages</span>
+        <span><i className="st-mem-key st-mem-key--others" />Other apps</span>
+        <span><i className="st-mem-key st-mem-key--free" />Free</span>
+      </div>
+    </div>
+  );
+}
+
+function MemoryUsage(props) {
+  const UI = props.UI;
+  const [stats, setStats] = useState(null);
+  const [freeing, setFreeing] = useState(false);
+  const [freedNote, setFreedNote] = useState('');
+
+  const load = async () => {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return await invoke('browser_pane_stats');
+    } catch { return null; }
+  };
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => { const next = await load(); if (alive && next) setStats(next); };
+    tick();
+    const id = setInterval(tick, 3000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
+  const pages = stats ? stats.panes.reduce((sum, p) => sum + (p.memory || 0), 0) : null;
+  const live = stats ? stats.panes.filter(p => p.memory).length : 0;
+  const app = stats?.app_memory ?? null;
+  const total = app != null && pages != null ? app + pages : null;
+  const pressure = stats?.memory_pressure;
+  const sys = stats ? `${fmtBytes(stats.total_memory - stats.available_memory)} of ${fmtBytes(stats.total_memory)} in use${pressure === 4 ? ' · under heavy pressure' : pressure === 2 ? ' · under pressure' : ''}` : 'Checking…';
+  const value = (v) => <span style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums', color: 'var(--settings-text, #e5e7eb)' }}>{v}</span>;
+
+  const budget = stats ? pageBudgetOf(stats.total_memory) : 0;
+  const verdict = stats ? memoryVerdict(stats, pages) : null;
+  const toSleep = stats ? stats.panes.filter(sleepable) : [];
+
+  const freeMemory = async () => {
+    if (!toSleep.length || freeing) return;
+    setFreeing(true);
+    setFreedNote('');
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const freed = toSleep.reduce((n, p) => n + (p.memory || 0), 0);
+      await Promise.all(toSleep.map(p => invoke('browser_pane_kill', { id: p.id }).catch(() => {})));
+      const next = await load();
+      if (next) setStats(next);
+      setFreedNote(`Freed about ${fmtBytes(freed)} from ${toSleep.length} ${toSleep.length === 1 ? 'page' : 'pages'}.`);
+    } finally {
+      setFreeing(false);
+    }
+  };
+
+  return (
+    <section>
+      <UI.SectionHeader title="Memory" />
+
+      {verdict && (
+        <div className={`st-mem-status st-mem-status--${verdict.tone}`}>
+          <FontAwesomeIcon icon={TONE[verdict.tone]} />
+          <div>{verdict.text}</div>
+        </div>
+      )}
+
+      {total != null && (
+        <div className="st-mem-barwrap">
+          <MemoryBar app={app} pages={pages} total={stats.total_memory} available={stats.available_memory} />
+        </div>
+      )}
+
+      <UI.Card>
+        <UI.SettingRow label={APP_NAME} hint={`The app itself—its windows and the web pages behind them${stats?.app_cpu != null ? ` · ${Math.round(stats.app_cpu)}% CPU` : ''}`} keepHint right={value(fmtBytes(app))} />
+        <UI.SettingRow label="Pages" hint={`${live} ${live === 1 ? 'page' : 'pages'} open in tabs${stats ? ` · ${fmtBytes(budget)} before background tabs sleep` : ''}`} keepHint right={value(fmtBytes(pages))} />
+        <UI.SettingRow label="Total" hint={sys} keepHint right={value(fmtBytes(total))} last />
+      </UI.Card>
+
+      <div className="st-mem-action">
+        <UI.SmallBtn onClick={freeMemory} disabled={!toSleep.length || freeing} accent>
+          <FontAwesomeIcon icon={faBroom} className="st-mem-btn-icon" />
+          {freeing ? 'Freeing…' : 'Free up memory'}
+        </UI.SmallBtn>
+        <span className="st-mem-action-note">
+          {freedNote
+            || (toSleep.length
+              ? `Sleeps ${toSleep.length} background ${toSleep.length === 1 ? 'page' : 'pages'}. They reload when you open them again.`
+              : 'No background pages to sleep right now.')}
+        </span>
+      </div>
+
+      <p className="st-mem-note">
+        {APP_NAME} does this for you: when open pages pass their budget or your Mac runs low, the tabs you haven’t
+        touched in a while are put to sleep on their own. Pages playing sound or on a call are left alone.
+      </p>
+    </section>
+  );
+}

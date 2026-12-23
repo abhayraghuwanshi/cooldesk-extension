@@ -1,6 +1,7 @@
+import { ImagePreviewTools } from '../shelf/ItemPreviewTools';
+import { cacheImage, cachedImage } from './imagePreviewCache';
 import { faChevronLeft, faChevronRight, faExclamationTriangle, faFileLines, faFilePdf, faFolderOpen, faImage, faVideo } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Prism from 'prismjs';
 // Load order matters — each of these extends/clones an earlier one
@@ -31,7 +32,9 @@ import 'prismjs/components/prism-toml';
 import 'prismjs/components/prism-markdown';
 import 'prismjs/components/prism-json';
 import 'prismjs/components/prism-bash';
-import { RenderedPreview } from '../../faces/browse/RenderedPreview';
+import 'prismjs/components/prism-docker';
+import { RenderedPreview } from '../../shared/components/RenderedPreview';
+import PlayableVideo from '../player/PlayableVideo';
 import './PreviewPane.css';
 
 function formatBytes(n) {
@@ -74,7 +77,10 @@ function ErrorState({ message }) {
 /** Image and code/text previews share one shape: invoke a Rust command with
  * the path, debounced and request-guarded against rapid arrow-key scrolling. */
 function useFilePreview(path, kind, command) {
-    const [state, setState] = useState({ status: 'loading', data: null, error: null });
+    const cached = command === 'preview_image_file' ? cachedImage(path) : null;
+    const [state, setState] = useState(() => (cached
+        ? { status: 'ready', data: cached, error: null }
+        : { status: 'loading', data: null, error: null }));
     const requestIdRef = useRef(0);
     const debounceRef = useRef(null);
 
@@ -82,6 +88,11 @@ function useFilePreview(path, kind, command) {
         if (!path || !command) return undefined;
 
         const requestId = ++requestIdRef.current;
+        const hit = command === 'preview_image_file' ? cachedImage(path) : null;
+        if (hit) {
+            setState(s => (s.data === hit ? s : { status: 'ready', data: hit, error: null }));
+            return undefined;
+        }
         setState({ status: 'loading', data: null, error: null });
 
         if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -89,6 +100,7 @@ function useFilePreview(path, kind, command) {
             try {
                 const { invoke } = await import('@tauri-apps/api/core');
                 const result = await invoke(command, { path });
+                if (command === 'preview_image_file') cacheImage(path, result);
                 if (requestIdRef.current !== requestId) return; // superseded by a newer selection
                 setState({ status: 'ready', data: result, error: null });
             } catch (e) {
@@ -105,12 +117,21 @@ function useFilePreview(path, kind, command) {
     return state;
 }
 
-function ImagePreview({ item, fileName }) {
+function ImagePreview({ item, fileName, saveImageCopy }) {
     const state = useFilePreview(item.path, 'image', 'preview_image_file');
     const [dims, setDims] = useState(null);
 
     if (state.status === 'loading') return <Skeleton />;
     if (state.status === 'error') return <ErrorState message="Couldn't preview this image." />;
+
+    if (saveImageCopy) {
+        return (
+            <>
+                <ImagePreviewTools src={state.data.data_url} name={fileName} saveFile={saveImageCopy} fullPreview />
+                <div className="preview-pane-footer-meta">{formatBytes(state.data.size)}</div>
+            </>
+        );
+    }
 
     return (
         <>
@@ -128,8 +149,13 @@ function ImagePreview({ item, fileName }) {
     );
 }
 
-function CodePreview({ item }) {
+// `onMeta`: a host with its own header (the browser's file tab) takes the
+// "N lines · size" line there, and the pane then leaves its own row out.
+function CodePreview({ item, onMeta }) {
     const state = useFilePreview(item.path, 'code', 'preview_text_file');
+    useEffect(() => {
+        if (onMeta && state.status === 'ready') onMeta({ lines: state.data.lines, size: state.data.size });
+    }, [onMeta, state.status, state.data]);
 
     const highlighted = useMemo(() => {
         if (state.status !== 'ready') return null;
@@ -154,19 +180,21 @@ function CodePreview({ item }) {
 
     return (
         <>
-            <div className="preview-pane-footer-meta">{state.data.lines} lines · {formatBytes(state.data.size)}</div>
+            {!onMeta && <div className="preview-pane-footer-meta">{state.data.lines} lines · {formatBytes(state.data.size)}</div>}
             <div className="preview-pane-code-wrap">
-                <div className="preview-pane-gutter" aria-hidden="true">
-                    {Array.from({ length: state.data.lines }).map((_, i) => (
-                        <span key={i}>{i + 1}</span>
-                    ))}
+                <div className="preview-pane-code-rows">
+                    <div className="preview-pane-gutter" aria-hidden="true">
+                        {Array.from({ length: state.data.lines }).map((_, i) => (
+                            <span key={i}>{i + 1}</span>
+                        ))}
+                    </div>
+                    <pre className="preview-pane-code">
+                        <code
+                            className={`language-${item.language}`}
+                            dangerouslySetInnerHTML={{ __html: highlighted || '' }}
+                        />
+                    </pre>
                 </div>
-                <pre className="preview-pane-code">
-                    <code
-                        className={`language-${item.language}`}
-                        dangerouslySetInnerHTML={{ __html: highlighted || '' }}
-                    />
-                </pre>
             </div>
             {state.data.truncated && (
                 <div className="preview-pane-truncated">
@@ -178,28 +206,14 @@ function CodePreview({ item }) {
     );
 }
 
-// Video needs no Rust round trip at all — convertFileSrc hands the webview a
-// URL it can stream directly from disk via Tauri's asset protocol (scoped to
-// $HOME in tauri.conf.json), so playback/seeking work like any normal
-// <video>, without ever loading the file into JS memory.
+// Video: PlayableVideo (features/player) plays the file straight from disk via
+// Tauri's asset protocol (scoped to $HOME in tauri.conf.json), never loading
+// it into JS memory; when the webview can't play it (AV1 before M3, MKV,
+// AVI…) it streams the file through the app's ffmpeg instead.
 function VideoPreview({ item }) {
-    const src = useMemo(() => convertFileSrc(item.path), [item.path]);
-    const [errored, setErrored] = useState(false);
-
-    useEffect(() => setErrored(false), [item.path]);
-
-    if (errored) return <ErrorState message="Couldn't play this video." />;
-
     return (
         <div className="preview-pane-video-wrap">
-            <video
-                key={item.path}
-                src={src}
-                controls
-                autoPlay={false}
-                className="preview-pane-video"
-                onError={() => setErrored(true)}
-            />
+            <PlayableVideo path={item.path} className="preview-pane-video" label={item.path.split(/[/\\]/).pop()} />
         </div>
     );
 }
@@ -320,7 +334,7 @@ function PdfPreview({ item }) {
  * here. `markdownSource` keeps the raw text, for the Browse tab's own
  * Source view, which has a switch to the rendered one.
  */
-export function PreviewPane({ item, markdownSource = false }) {
+export function PreviewPane({ item, markdownSource = false, saveImageCopy, onMeta }) {
     if (!item) return null;
     const { path, previewKind: kind } = item;
     const fileName = path.split(/[/\\]/).pop();
@@ -336,10 +350,10 @@ export function PreviewPane({ item, markdownSource = false }) {
             </div>
 
             <div className="preview-pane-body">
-                {kind === 'image' && <ImagePreview item={item} fileName={fileName} />}
+                {kind === 'image' && <ImagePreview item={item} fileName={fileName} saveImageCopy={saveImageCopy} />}
                 {kind === 'code' && item.language === 'markdown' && !markdownSource
                     ? <RenderedPreview key={path} path={path} kind="markdown" compact onOpenUrl={openWebLink} />
-                    : kind === 'code' && <CodePreview item={item} />}
+                    : kind === 'code' && <CodePreview item={item} onMeta={onMeta} />}
                 {kind === 'video' && <VideoPreview item={item} />}
                 {kind === 'pdf' && <PdfPreview item={item} />}
             </div>

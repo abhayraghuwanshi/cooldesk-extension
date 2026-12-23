@@ -1,0 +1,21 @@
+/* Driven by shared/windowActivity.js. */
+
+/* Not on screen: freeze every animation (spinners resume where they were). */
+html[data-window="hidden"] *,
+html[data-window="hidden"] *::before,
+html[data-window="hidden"] *::after {
+  animation-play-state: paused !important;
+}
+
+/* On screen but unfocused: freeze only ambient decoration (animated
+   backgrounds, skins, mascots). Spinners and attention cues — a terminal
+   that needs you, an update nudge — keep running, since they matter most
+   exactly when you're in another app. */
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"], .mascot-character, .sparkle, .liquid-shimmer, .neon-open, .kg-canvas, .ai-chat-empty-icon, .ai-chat-avatar),
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"], .mascot-character, .sparkle, .liquid-shimmer, .neon-open, .kg-canvas, .ai-chat-empty-icon, .ai-chat-avatar)::before,
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"], .mascot-character, .sparkle, .liquid-shimmer, .neon-open, .kg-canvas, .ai-chat-empty-icon, .ai-chat-avatar)::after,
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"]) *,
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"]) *::before,
+html[data-window="inactive"] :is(.bg-layer, .bg-aurora, .ostage, [class*="skin-"]) *::after {
+  animation-play-state: paused !important;
+}

@@ -526,8 +526,7 @@
 
 .ao-embed .ao-layout { grid-template-columns: 1fr; }
 
-/* Embedded on the overview page: drop hairline underlines — spacing and type
-   weight carry the structure there (the Cool Activity modal keeps them). */
+/* Spacing and type weight separate sections on the overview page. */
 .ao-embed .ao-section > .ao-section-title,
 .ao-embed .ao-section-head {
   border-bottom: none;

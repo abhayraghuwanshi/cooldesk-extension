@@ -1,3 +1,4 @@
+import { loadBackgroundColor } from '../utils/backgroundColor';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { recordFeature } from '../services/analytics';
 import { initChromePolyfill } from '../services/chromePolyfill';
@@ -18,8 +19,9 @@ import '@fortawesome/fontawesome-svg-core/styles.css';
 import { config, library } from '@fortawesome/fontawesome-svg-core';
 config.autoAddCss = false; // Disable JS-based CSS injection — we import it above
 import { faBroom, faClone, faGear, faGlobe, faHistory, faPlus, faRotateRight, faThumbtack, faTrash, faTriangleExclamation, faUndo } from '@fortawesome/free-solid-svg-icons';
-import { CoolDeskContainer } from '../faces/shell/CoolDeskContainer';
+import { CoolDeskContainer } from '../modules/shell/CoolDeskContainer';
 import { useDockState } from '../features/dock/useDockState';
+import { getDesktopMode } from './desktopMode';
 import { getWindowSurface, isPrimaryWindow } from '../features/dock/surface';
 import { isElectronApp } from '../services/environmentDetector';
 import { UpdateBanner } from '../features/updates/UpdateBanner';
@@ -28,6 +30,8 @@ import categoryManager from '../data/categories';
 import { addUrlToWorkspace, getSettings as getSettingsDB, getUIState, getWorkspace, listWorkspaces, saveSettings as saveSettingsDB, saveUIState, saveWorkspace, subscribeWorkspaceChanges } from '../db/index.js';
 import { useDashboardData } from '../shared/hooks/useDashboardData';
 import { useOnboarding } from '../shared/hooks/useOnboarding';
+import { HAS_BROWSER } from '#browser/flag';
+import { openFullApp } from '../features/dock/surfaceControls';
 import { startBackupScheduler } from '../services/backupService';
 import { useSync } from '../shared/hooks/useSync';
 import { hasRuntime, onMessage, sendMessage, storageGet, storageRemove, storageSet } from '../services/extensionApi';
@@ -96,10 +100,25 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+// Appearance is fixed for now: one neutral dark theme (matching the browser
+// board's greys) and no wallpaper; Settings hides the Appearance page. Set
+// to false to bring themes and wallpapers back.
+const APPEARANCE_LOCKED = true;
+const LOCKED_THEME = 'minimal-dark';
+
 export default function App() {
+  const desktopMode = getDesktopMode();
   const { data, loading, refreshing, populate } = useDashboardData()
   const [workspace, setWorkspace] = useState('')
   const [themeClass, setThemeClass] = useState('bg-crimson-fire') // Default theme
+  useEffect(() => {
+    const sync = ({ detail }) => {
+      if (detail?.themeId && !APPEARANCE_LOCKED) setThemeClass(`bg-${detail.themeId}`);
+    };
+    window.addEventListener('cooldesk-theme-changed', sync);
+    return () => window.removeEventListener('cooldesk-theme-changed', sync);
+  }, []);
+
   const [search, setSearch] = useState('')
   const [focusSearchTick, setFocusSearchTick] = useState(0)
   const [settings, setSettings] = useState({ geminiApiKey: '', modelName: '', visitCountThreshold: '', historyDays: '' })
@@ -110,7 +129,13 @@ export default function App() {
 
 
   // Use Onboarding Hook
-  const { shouldShowOnboarding, completeOnboarding, skipOnboarding, startOnboarding } = useOnboarding();
+  const { shouldShowOnboarding, isManualStart, completeOnboarding, skipOnboarding, startOnboarding } = useOnboarding();
+  // + menu → Set up … (BrowseView) reopens the first-run setup; it used to be
+  // Settings → Getting started.
+  useEffect(() => {
+    window.addEventListener('cooldesk-start-setup', startOnboarding);
+    return () => window.removeEventListener('cooldesk-start-setup', startOnboarding);
+  }, [startOnboarding]);
 
   // Sync hook for Electron ↔ Extension synchronization
   const { syncStatus, syncWorkspaces, isElectron, environment } = useSync();
@@ -133,7 +158,7 @@ export default function App() {
   const [wallpaperEnabled, setWallpaperEnabled] = useState(() => {
     try {
       const saved = localStorage.getItem('wallpaperEnabled');
-      return saved === 'true';
+      return saved == null ? desktopMode === 'browser' : saved === 'true';
     } catch {
       return true;
     }
@@ -157,9 +182,8 @@ export default function App() {
   const isPrimary = surface === 'main' && isPrimaryWindow();
   const dockState = useDockState();
   const wallpaperSuppressedByDock = surface !== 'main'
-    && !/Mac/.test(navigator.platform)
     && dockState?.[surface]?.mode !== 'reserve';
-  const wallpaperActive = wallpaperEnabled && !wallpaperSuppressedByDock;
+  const wallpaperActive = !APPEARANCE_LOCKED && wallpaperEnabled && !wallpaperSuppressedByDock;
   const [wallpaperUrl, setWallpaperUrl] = useState(() => {
     try {
       return localStorage.getItem('wallpaperUrl') || 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=1920&q=80';
@@ -326,6 +350,12 @@ export default function App() {
   // Main window only: the sidebar / dock windows run this same App, and two
   // schedulers would back up twice.
   useEffect(() => (isPrimary ? startBackupScheduler() : undefined), [isPrimary]);
+  // Without the in-app browser this window stays hidden until Settings is
+  // asked for, except for the first-run tour.
+  const firstRunHere = !HAS_BROWSER && isPrimary && isElectronApp() && shouldShowOnboarding;
+  useEffect(() => {
+    if (firstRunHere) openFullApp().catch(() => { });
+  }, [firstRunHere]);
 
   // Window resize handler for responsive behavior
   useEffect(() => {
@@ -1111,6 +1141,7 @@ export default function App() {
       // Initialize theme and typography on app startup
       ; (async () => {
         try {
+          loadBackgroundColor();
           const savedTheme = localStorage.getItem('cooldesk-theme');
           const savedFontFamily = localStorage.getItem('cooldesk-font-family');
 
@@ -1141,7 +1172,7 @@ export default function App() {
           themeClasses.forEach(cls => body.classList.remove(cls));
 
           // Apply saved theme or default to crimson-fire
-          const themeToApply = savedTheme || 'crimson-fire';
+          const themeToApply = APPEARANCE_LOCKED ? LOCKED_THEME : (savedTheme || 'crimson-fire');
           const newThemeClass = `bg-${themeToApply}`;
           body.classList.add(newThemeClass);
           setThemeClass(newThemeClass);
@@ -1201,8 +1232,9 @@ export default function App() {
     const unsubscribe = subscribeWorkspaceChanges(async () => {
       try {
         const workspacesResult = await listWorkspaces()
-        const workspaces = workspacesResult?.success ? workspacesResult.data : []
-        setSavedWorkspaces(Array.isArray(workspaces) ? workspaces : [])
+        if (workspacesResult?.success && Array.isArray(workspacesResult.data)) {
+          setSavedWorkspaces(workspacesResult.data)
+        }
       } catch (e) {
         console.error('Failed to refresh workspaces:', e)
       }
@@ -1441,7 +1473,6 @@ export default function App() {
     },
     fontSize,
     onFontSizeChange: handleFontSizeChange,
-    onStartOnboarding: startOnboarding,
     wallpaperEnabled,
     wallpaperUrl,
     wallpaperOpacity,
@@ -1468,6 +1499,7 @@ export default function App() {
       {isPrimary && <FeedbackPrompt />}
       {/* Cooldesk UI */}
       <CoolDeskContainer
+        desktopMode={desktopMode}
         savedWorkspaces={savedWorkspaces}
         onOpenWorkspace={(ws) => {
           setWorkspace(ws.name);
@@ -1611,8 +1643,10 @@ export default function App() {
         </React.Suspense>
       )}
 
-      {/* Onboarding Tour */}
-      {shouldShowOnboarding && isPrimary && (
+      {/* Kaze Browser's first launch runs its setup (KazeSetup); its guide
+          notes are waiting behind it. */}
+      {/* First run: the main window only. From the + menu: the window that asked. */}
+      {shouldShowOnboarding && (isPrimary || isManualStart) && (
         <React.Suspense fallback={null}>
           <OnboardingTour
             onComplete={completeOnboarding}

@@ -14,7 +14,7 @@
     //
     // The board sends two messages after load:
     //   {type:'cooldesk:init'}           + a MessagePort (storage relay)
-    //   {type:'cooldesk:custom-widget', html, theme}
+    //   {type:'cooldesk:custom-widget', html, theme, template}
     // Once both arrived we seed a synchronous cooldesk.store from the host
     // snapshot and document.write the user's HTML. window.cooldesk survives
     // document.open(), so the widget sees the same API official widgets get.
@@ -29,6 +29,50 @@
           pending.set(id, { resolve: resolve, reject: reject });
           port.postMessage({ id: id, method: method, args: args || {} });
         });
+      }
+
+      // Sandbox documents cannot inherit extension CSS. Only accept style
+      // updates from the embedding page and apply values as custom properties.
+      function applyTemplate(template) {
+        if (!template || !template.vars) return;
+        var root = document.documentElement;
+        root.dataset.theme = template.mode === 'light' ? 'light' : 'dark';
+        Object.keys(template.vars).forEach(function (name) {
+          if (/^--[a-z-]+$/.test(name)) root.style.setProperty(name, template.vars[name], 'important');
+        });
+        root.style.setProperty('background', 'transparent', 'important');
+        if (document.body) {
+          document.body.style.setProperty('background', 'transparent', 'important');
+          document.body.style.setProperty('color', 'var(--fg)', 'important');
+          document.body.style.setProperty('font-family', 'var(--sans)', 'important');
+        }
+      }
+
+      // Only the embedding extension can supply styles. Picking returns
+      // structural coordinates, never widget text or form values.
+      var cardCss = '';
+      function applyCardCss() {
+        var sheet = document.querySelector('style[data-card-styles]');
+        if (!sheet && cardCss && document.head) {
+          sheet = document.createElement('style');
+          sheet.dataset.cardStyles = '';
+          document.head.appendChild(sheet);
+        }
+        if (sheet) sheet.textContent = cardCss;
+      }
+
+      function pickElement(d) {
+        var el = document.elementFromPoint(d.x, d.y);
+        var steps = [];
+        while (el && el !== document.body && el !== document.documentElement) {
+          var n = 1;
+          for (var sib = el.previousElementSibling; sib; sib = sib.previousElementSibling) {
+            if (sib.localName === el.localName) n++;
+          }
+          steps.unshift(el.localName.toLowerCase() + ':nth-of-type(' + n + ')');
+          el = el.parentElement;
+        }
+        parent.postMessage({ type: 'cooldesk:picked', path: steps.join(' > ') }, '*');
       }
 
       function boot() {
@@ -54,6 +98,22 @@
           document.write(spec.html);
           document.close();
           document.documentElement.dataset.theme = spec.theme === 'light' ? 'light' : 'dark';
+          if (spec.template) {
+            applyTemplate(spec.template);
+            applyCardCss();
+            // document.open clears the original message listeners.
+            window.addEventListener('message', function (event) {
+              if (event.source !== parent || !event.data) return;
+              var update = event.data;
+              if (update.type === 'cooldesk:template') applyTemplate(update.template);
+              if (update.type === 'cooldesk:card-css') {
+                cardCss = update.css;
+                applyCardCss();
+              }
+              if (update.type === 'cooldesk:pick') pickElement(update);
+            });
+            return;
+          }
           // Give the canvas an opaque default, matching the store widgets'
           // --surface. The frame canvas is opaque white in this app, so a widget
           // that paints nothing would otherwise be a white slab on the board.
@@ -68,7 +128,10 @@
       }
 
       window.addEventListener('message', function (e) {
+        if (e.source !== parent) return;
         var d = e.data || {};
+        if (d.type === 'cooldesk:card-css') cardCss = d.css;
+        if (d.type === 'cooldesk:template' && spec) spec.template = d.template;
         if (d.type === 'cooldesk:init' && e.ports && e.ports[0]) {
           port = e.ports[0];
           port.onmessage = function (ev) {

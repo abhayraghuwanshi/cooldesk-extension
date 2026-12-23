@@ -653,7 +653,9 @@ export const getScrapedChatStats = withErrorHandling(async () => {
  * List all notes with optional filtering
  */
 export const listNotes = withErrorHandling(async (options = {}) => {
-    const { limit = 200, offset = 0, sortBy = 'updatedAt' } = options
+    // Every note unless a caller asks for fewer: sync and search read the
+    // whole list, so a default cap would drop the oldest from both.
+    const { limit = Infinity, offset = 0, sortBy = 'updatedAt' } = options
 
     const db = await getUnifiedDB()
     const tx = db.transaction(DB_CONFIG.STORES.NOTES, 'readonly')
@@ -687,30 +689,10 @@ export const saveNote = withErrorHandling(async (noteData, options = {}) => {
     const store = tx.objectStore(DB_CONFIG.STORES.NOTES)
 
     return new Promise((resolve, reject) => {
-        // Enforce note limit of 200 by cleaning oldest - do this within the transaction
-        const getAllRequest = store.getAll()
-
-        getAllRequest.onsuccess = () => {
-            const allNotes = getAllRequest.result || []
-
-            // If we have too many notes, delete the oldest ones
-            if (allNotes.length >= 200) {
-                // Sort by creation time (oldest first)
-                allNotes.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-                const toDelete = allNotes.slice(0, allNotes.length - 199) // Keep 199, delete rest
-
-                // Delete old notes within the same transaction
-                toDelete.forEach(oldNote => {
-                    store.delete(oldNote.id)
-                })
-            }
-
-            // Now save the new note
-            const putRequest = store.put(note)
-            putRequest.onerror = () => reject(putRequest.error)
-        }
-
-        getAllRequest.onerror = () => reject(getAllRequest.error)
+        // Saving never removes other notes: no cap that quietly deletes the
+        // oldest to make room.
+        const putRequest = store.put(note)
+        putRequest.onerror = () => reject(putRequest.error)
 
         // Resolve on tx.oncomplete (not putRequest.onsuccess) so a commit failure
         // (e.g. quota exceeded) is not silently reported as a successful save.
@@ -726,6 +708,9 @@ export const saveNote = withErrorHandling(async (noteData, options = {}) => {
             resolve(note)
         }
         tx.onerror = () => reject(tx.error)
+        // A full disk aborts the commit with no error event: without this the
+        // save never settled.
+        tx.onabort = () => reject(tx.error || new Error('The save was cancelled'))
     })
 }, {
     operation: 'saveNote',
@@ -1479,6 +1464,7 @@ export const saveWorkspaceTodo = withErrorHandling(async (todo) => {
         // silently reported as a successful save.
         tx.oncomplete = () => resolve(record)
         tx.onerror = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error || new Error('The save was cancelled'))
         req.onerror = () => reject(req.error)
     })
 }, { operation: 'saveWorkspaceTodo', severity: ErrorSeverity.MEDIUM })

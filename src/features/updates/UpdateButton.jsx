@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import './UpdateButton.css';
 import { useUpdateAvailable } from './useUpdateAvailable';
 import { installUpdate } from '../../services/updateService';
+import { APP_NAME } from '../../shared/appName';
 
 /**
  * "Update available" pill for the app header, sitting next to the settings
@@ -25,9 +26,9 @@ export function UpdateButton({ compact = false, className = '' }) {
   const label = isExtension ? 'Restart to update' : info.latest ? `Update ${info.latest}` : 'Update';
   const next = info.latest || 'the new version';
   const title = isExtension
-    ? `CoolDesk ${next} is ready — restart to switch (a fresh new tab opens)`
+    ? `${APP_NAME} ${next} is ready — restart to switch (a fresh new tab opens)`
     : info.current
-      ? `CoolDesk ${info.current} → ${next} — click to install`
+      ? `${APP_NAME} ${info.current} → ${next} — click to install`
       : `Update to ${next} — click to install`;
 
   return (

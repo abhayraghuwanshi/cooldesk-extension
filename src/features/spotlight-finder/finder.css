@@ -1,0 +1,592 @@
+/* Finder view — the spotlight as a two-pane window: a quiet sidebar of places
+   and one screen at a time. One accent (selection), green only for "running",
+   no footers or button rows. Scoped under .spotlight-container.is-finder so
+   the regular spotlight is untouched. */
+
+.spotlight-container.is-finder {
+  --fv-bg: #17181b;
+  --fv-side: #1e1f23;
+  --fv-line: rgba(255, 255, 255, 0.06);
+  --fv-text: rgba(255, 255, 255, 0.92);
+  --fv-muted: rgba(255, 255, 255, 0.55);
+  --fv-accent: #8b7cf6;
+  --fv-select: #6d5bd0;
+  --fv-live: #4ade80;
+  flex-direction: row;
+  max-width: 920px;
+  height: min(580px, 86vh);
+  background: var(--fv-bg);
+  border-radius: 14px;
+  /* The panel nearly fills the spotlight window, so the regular 80px shadow
+     got cut off at the window edge and showed as a dark, hard-edged box
+     around it. A tight shadow fits inside the margin. */
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 6px 14px rgba(0, 0, 0, 0.32);
+}
+
+.spotlight-container.is-finder > .fv-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--fv-line);
+}
+
+/* Under a Finder screen the regular body is only hidden (it holds the running
+   shells). Its own rule is `display: contents`, which beats the [hidden]
+   attribute's default, so say it explicitly. */
+.spotlight-container.is-finder .spotlight-body[hidden] {
+  display: none;
+}
+
+/* ── Search pill ───────────────────────────────────────────
+   A floating pill at the top of the pane, not a full-width bar: soft fill,
+   a hairline edge with a faint top highlight, and an accent ring + glow
+   while you type. */
+.spotlight-container.is-finder .spotlight-search-box {
+  min-height: 46px;
+  margin: 12px 14px 4px;
+  padding: 0 8px 0 14px;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+.spotlight-container.is-finder .spotlight-search-box:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+/* Focus: no coloured ring — just a slightly brighter edge and fill. */
+.spotlight-container.is-finder .spotlight-search-box:focus-within {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+/* The input itself never draws its own focus outline inside the pill. */
+.spotlight-container.is-finder .spotlight-input:focus,
+.spotlight-container.is-finder .spotlight-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.spotlight-container.is-finder .spotlight-input {
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: -0.005em;
+}
+.spotlight-container.is-finder .spotlight-input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.fv-search-icon {
+  flex: none;
+  color: rgba(255, 255, 255, 0.45);
+  transition: color 160ms ease, transform 160ms ease;
+}
+.spotlight-container.is-finder .spotlight-search-box:focus-within .fv-search-icon {
+  color: #a99bff;
+  transform: scale(1.06);
+}
+
+/* One quiet hint at the right end: "/ commands" when empty, "↵ open" when typing. */
+.fv-search-hint {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+.fv-search-hint kbd {
+  min-width: 18px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.05);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+}
+.spotlight-container.is-finder .spotlight-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.spotlight-container.is-finder .spotlight-close-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+/* ── Search results, Finder-style ──────────────────────────
+   The regular spotlight tints each result type (coloured left edge, tinted
+   background, coloured pill badge, boxed icon) and stacks title over
+   description. Here every result is one calm row like the other screens:
+   icon · title · muted detail … kind. Only the selected row is coloured. */
+.spotlight-container.is-finder .spotlight-results {
+  padding: 6px 12px 12px;
+  gap: 1px;
+}
+.spotlight-container.is-finder .spotlight-results .result-item {
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 12px;
+  border: 0;
+  border-left: 0;
+  border-radius: 8px;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.spotlight-container.is-finder .spotlight-results .result-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.spotlight-container.is-finder .spotlight-results .result-item.selected {
+  background: var(--fv-select);
+}
+
+.spotlight-container.is-finder .spotlight-results .result-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 13px;
+}
+.spotlight-container.is-finder .spotlight-results .result-icon img { width: 16px; height: 16px; }
+.spotlight-container.is-finder .spotlight-results .result-item.selected .result-icon { color: #fff; }
+
+/* Title and detail on one line; the detail gives way first when tight. */
+.spotlight-container.is-finder .spotlight-results .result-content {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+.spotlight-container.is-finder .spotlight-results .result-title {
+  flex: 0 1 auto;
+  max-width: 70%;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+}
+.spotlight-container.is-finder .spotlight-results .result-desc {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* The kind as quiet text, not a coloured pill: "Web", "Agent", "App". */
+.spotlight-container.is-finder .spotlight-results .result-badge {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: lowercase;
+  display: inline-block;
+}
+.spotlight-container.is-finder .spotlight-results .result-badge::first-letter { text-transform: uppercase; }
+.spotlight-container.is-finder .spotlight-results .result-badge.badge-running { color: var(--fv-live); }
+
+.spotlight-container.is-finder .spotlight-results .result-item.selected .result-title { color: #fff; }
+.spotlight-container.is-finder .spotlight-results .result-item.selected .result-desc,
+.spotlight-container.is-finder .spotlight-results .result-item.selected .result-badge { color: rgba(255, 255, 255, 0.85); }
+/* The selected row shows "↵" instead of its kind. */
+.spotlight-container.is-finder .spotlight-results .result-item.selected .result-badge { display: none; }
+.spotlight-container.is-finder .spotlight-results .result-hint { color: rgba(255, 255, 255, 0.85); font-size: 11.5px; }
+.spotlight-container.is-finder .spotlight-results .result-hint .shortcut-key {
+  background: rgba(255, 255, 255, 0.18);
+  border: 0;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-container.is-finder .spotlight-search-box,
+  .fv-search-icon { transition: none; }
+}
+/* No footer of shortcut hints in the Finder view. */
+.spotlight-container.is-finder .spotlight-footer {
+  display: none;
+}
+/* Screens sit under the search row; their own title row doesn't need to be
+   as tall. */
+.spotlight-container.is-finder .fv-head {
+  height: 48px;
+}
+
+.fv-screen-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Sidebar ───────────────────────────────────────────── */
+.fv-side {
+  flex: 0 0 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 14px 10px;
+  background: var(--fv-side);
+  overflow-y: auto;
+}
+.fv-side-head {
+  padding: 14px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+.fv-side-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: inherit; font-weight: 500; font-size: 13px; line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.fv-side-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--fv-text); }
+.fv-side-item.is-on { background: rgba(255, 255, 255, 0.09); color: #fff; }
+.fv-side-item:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: -2px; }
+.fv-side-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.fv-side-add { color: #c7bdff; }
+.fv-side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-side-spacer { flex: 1; min-height: 12px; }
+
+/* ── Screen ────────────────────────────────────────────── */
+.fv-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--fv-text);
+}
+.fv-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 20px;
+}
+.fv-head-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.fv-head-title { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-head-meta { font-size: 12px; color: var(--fv-muted); white-space: nowrap; }
+.fv-grow { flex: 1; }
+.fv-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 200px;
+  height: 30px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--fv-muted);
+}
+.fv-filter:focus-within { box-shadow: inset 0 0 0 1px var(--fv-accent); }
+.fv-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-family: inherit; font-weight: 500; font-size: 13px;
+}
+.fv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.fv-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+}
+.fv-group {
+  padding: 14px 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+.fv-row-wrap { position: relative; display: flex; align-items: center; }
+.fv-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fv-text);
+  font-family: inherit; font-weight: 500; font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.fv-row:hover { background: rgba(255, 255, 255, 0.05); }
+.fv-row:focus-visible, .fv-row.is-selected { background: var(--fv-select); outline: none; color: #fff; }
+.fv-row:focus-visible .fv-row-meta, .fv-row.is-selected .fv-row-meta { color: rgba(255, 255, 255, 0.85); }
+.fv-row--two { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: auto; padding: 7px 10px; }
+.fv-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-row--two .fv-row-label { width: 100%; }
+.fv-row-label.is-mono, .fv-icon.is-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.fv-row-meta { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
+.fv-live { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.fv-live.is-on { background: var(--fv-live); }
+.fv-row--two .fv-live { display: none; }
+
+.fv-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+}
+.fv-icon.is-mono { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.8); font-size: 10px; }
+.fv-icon-img { object-fit: contain; background: transparent; }
+
+/* An action that appears on the hovered / focused row only. */
+.fv-row-action {
+  position: absolute;
+  right: 26px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-family: inherit; font-weight: 500; font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.fv-row-wrap:hover .fv-row-action,
+.fv-row-wrap:focus-within .fv-row-action { opacity: 1; pointer-events: auto; }
+.fv-row-action.is-confirm { background: #dc2626; opacity: 1; pointer-events: auto; }
+.fv-row-action:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* Recent's × on tabs and running apps: a square, not a text pill. */
+.fv-row-action.is-close { width: 24px; padding: 0; font-size: 16px; line-height: 1; }
+.fv-row-action.is-close:hover { background: rgba(255, 255, 255, 0.24); }
+
+.fv-empty { padding: 28px 10px; font-size: 13px; color: var(--fv-muted); }
+
+/* ── Settings screen ─────────────────────────────────────── */
+.fv-set {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 24px 20px;
+}
+.fv-set-head {
+  margin: 18px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+.fv-set-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--fv-line);
+}
+.fv-set-head + .fv-set-row { border-top: 0; }
+.fv-set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fv-set-label { font-size: 13px; font-weight: 500; color: var(--fv-text); }
+.fv-set-hint { font-size: 12px; color: var(--fv-muted); line-height: 1.4; }
+.fv-set-control { flex: none; display: flex; align-items: center; gap: 12px; }
+.fv-set-more { margin-top: 18px; }
+
+.fv-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.fv-switch.is-on { background: var(--fv-accent); }
+.fv-switch:disabled { opacity: 0.4; cursor: default; }
+.fv-switch:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fv-switch-knob {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 150ms ease;
+}
+.fv-switch.is-on .fv-switch-knob { transform: translateX(14px); }
+
+.fv-keycaps { display: inline-flex; gap: 4px; }
+.fv-keycaps kbd,
+.fv-recording {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.05);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+.fv-recording { color: #c7bdff; border-color: rgba(139, 124, 246, 0.5); }
+
+.fv-select select {
+  height: 28px;
+  padding: 0 28px 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.fv-select select:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: 1px; }
+.fv-code {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fv-switch, .fv-switch-knob { transition: none; }
+}
+
+/* Folder screen: path as the title, parent parts clickable. */
+.fv-crumbs { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; }
+.fv-crumb { display: inline-flex; align-items: center; white-space: nowrap; }
+.fv-crumb-sep { margin: 0 8px; color: rgba(255, 255, 255, 0.4); font-weight: 400; }
+.fv-crumb-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.55);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.fv-crumb-link:hover { color: #fff; }
+.fv-crumb-link:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: 2px; border-radius: 4px; }
+.fv-glyph { flex: none; width: 20px; color: rgba(255, 255, 255, 0.6); }
+.fv-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #c7bdff;
+  font-family: inherit; font-weight: 500; font-size: 13px;
+  cursor: pointer;
+}
+.fv-link:hover { color: #e4dfff; text-decoration: underline; }
+
+/* ── List + detail (Clipboard) ─────────────────────────── */
+.fv-split { flex-direction: row; }
+.fv-split-list {
+  flex: 0 0 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--fv-line);
+}
+.fv-split-list .fv-filter { width: 130px; }
+.fv-split-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 24px;
+  overflow-y: auto;
+}
+.fv-detail-meta { font-size: 12px; color: var(--fv-muted); }
+.fv-detail-actions { display: flex; gap: 16px; }
+.fv-clip-text {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit; font-weight: 400; font-size: 13px; line-height: 1.6;
+  color: rgba(255, 255, 255, 0.88);
+}
+.fv-clip-text.is-code {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #0f1012;
+  font: 400 12.5px/1.65 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #d4d4d8;
+}
+.fv-clip-img { max-width: 100%; max-height: 320px; border-radius: 8px; object-fit: contain; align-self: flex-start; }
+.fv-clip-color { display: flex; align-items: center; gap: 12px; }
+.fv-clip-color span { width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--fv-line); }
+.fv-clip-files { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: rgba(255, 255, 255, 0.85); }
+
+/* Sidebar heading with an action at its end (Workspaces  +). */
+.fv-side-head--action { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
+.fv-side-plus {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.fv-side-plus:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.fv-side-plus:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: 0; }
+
+/* Shells (/shell): the regular spotlight gives the panel a fixed height
+   (min(52vh, 420px)), which left a band of empty space under it in this
+   taller window. Here it fills the pane instead; the terminal grows with it. */
+.spotlight-container.is-finder .bp-root.spotlight-shell {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  border-top: 0;
+}

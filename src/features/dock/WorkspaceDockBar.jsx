@@ -1,15 +1,17 @@
-import { faCode, faDesktop, faFileLines, faFolderOpen, faPen, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { AppMark } from '../../shared/components/AppMark';
+import { fileMarkKind } from '../../shared/components/appMarks';
+import { faCode, faDesktop, faGear, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import logo from '../../../logo-2.png';
+import coolDockIcon from '../../../src-tauri/icons/paper/cooldesk-dock/128x128.png';
 import { itemRankingService } from '../../services/itemRankingService';
 import { isEditorApp, workspaceActivityService } from '../../services/workspaceActivityService';
-import { openSpotlightEdit } from '../../services/spotlightEdit';
+import { useDockState } from './useDockState';
 import { useCooldeskItems } from '../../shared/hooks/useCooldeskItems.js';
 import { fileStack, stackLogo, useFolderIdentity } from '../../shared/hooks/useFolderIdentity.js';
-import { OpenFullAppButton } from './LayoutSwitchButton';
 import { closeLiveItem, useLiveItems } from './useLiveItems';
 import { isMainWindowItem, openMainWindow } from './mainWindowItem.js';
+import { openSettingsSection } from '../settings/settingsNav';
 import '../../styles/dockbar.css';
 import { useT } from '../../shared/i18n';
 
@@ -165,7 +167,7 @@ function CloseX({ label, onClose }) {
 
 // One chip in the inline workspace picker. Its own component so each can
 // resolve its workspace's .cooldesk items for the count (a hook per chip).
-function WorkspaceOption({ ws, idx, isCurrent, onPick }) {
+function WorkspaceOption({ ws, idx, isCurrent, onPick, idxOffset = 0 }) {
   const t = useT();
   const { urls, apps } = useDockItems(ws);
   const count = urls.length + apps.length;
@@ -180,7 +182,7 @@ function WorkspaceOption({ ws, idx, isCurrent, onPick }) {
   return (
     <button
       className={`dockbar-place dockbar-ws-option${isCurrent ? ' is-current' : ''} is-entering`}
-      style={{ animationDelay: `${idx * 16}ms`, '--ws-color': ws.color || '#8b5cf6' }}
+      style={{ animationDelay: `${(idx + idxOffset) * 16}ms`, '--ws-color': ws.color || '#8b5cf6' }}
       onClick={() => onPick(ws)}
       aria-current={isCurrent ? 'true' : undefined}
     >
@@ -211,9 +213,14 @@ function WorkspaceOption({ ws, idx, isCurrent, onPick }) {
   );
 }
 
-const MODE_KEY = 'cooldesk-dockbar-mode';
+const STANDALONE_DOCK = import.meta.env.VITE_STANDALONE_SURFACE === 'dock';
+const MODE_KEY = STANDALONE_DOCK ? 'cooldock-dockbar-mode' : 'cooldesk-dockbar-mode';
+const DEFAULT_MODE = STANDALONE_DOCK ? 'workspace' : 'active';
 const loadMode = () => {
-  try { return localStorage.getItem(MODE_KEY) === 'workspace' ? 'workspace' : 'active'; } catch { return 'active'; }
+  try {
+    const stored = localStorage.getItem(MODE_KEY);
+    return stored === 'workspace' || stored === 'active' ? stored : DEFAULT_MODE;
+  } catch { return DEFAULT_MODE; }
 };
 
 const invokeDock = async (cmd, args) => {
@@ -233,6 +240,28 @@ const invokeDock = async (cmd, args) => {
  */
 export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWorkspace, side = 'bottom' }) {
   const t = useT();
+  const dockState = useDockState();
+  const barPreferences = dockState?.bar || {};
+  const magnification = Math.max(0, Math.min(3, Number(barPreferences.magnification ?? 1)));
+  // Magnify the artwork, not the whole labeled chip; scaling a wide chip made
+  // neighboring Dock items jump and overlap.
+  const magnificationScale = [1, 1.04, 1.08, 1.12][magnification];
+  // 'glass' is the colorless macOS-style preset: no custom colors at all,
+  // dockbar.css draws a translucent shelf that follows light/dark mode.
+  const isGlass = barPreferences.backgroundColor === 'glass';
+  // Icons style: no text anywhere in the bar, like the macOS Dock. Names come
+  // from the native tooltip (an OS window, so the short bar can't clip it).
+  const iconsMode = barPreferences.itemStyle === 'icons';
+  const itemColor = isGlass ? undefined : barPreferences.itemColor;
+  let itemInk;
+  if (/^#[0-9a-f]{6}$/i.test(itemColor)) {
+    const [red, green, blue] = itemColor.slice(1).match(/../g).map(channel => {
+      const value = parseInt(channel, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    itemInk = red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179 ? '#000' : '#fff';
+  }
+  const showRunningIndicators = barPreferences.showRunningIndicators !== false;
   // Two views, switched from the logo: 'active' (the default) is everything
   // open right now — running apps and browser tabs, workspace or not, like the
   // macOS Dock's running section; 'workspace' is the active workspace's own
@@ -353,6 +382,13 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
       onSelectWorkspace?.(ws);
     }
   }, [workspace, onSelectWorkspace]);
+  // Icons style has one button where Labels has two (logo = view, name =
+  // workspace), so its picker offers the Active view as the first choice.
+  const pickActive = useCallback(() => {
+    setPicking(false);
+    setMode('active');
+    try { localStorage.setItem(MODE_KEY, 'active'); } catch { /* not persisted */ }
+  }, []);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setPicking(false); };
@@ -459,6 +495,50 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
     if (itemsRef.current) ro.observe(itemsRef.current);
     return () => { ro.disconnect(); reportBarWidthRef.current = null; };
   }, []);
+  // Glass: a native macOS blur sits behind the pill (dock_set_bar_glass),
+  // sized to the pill's own box so the window's see-through margin stays
+  // clear. offset* rather than getBoundingClientRect: the entrance animation
+  // transforms the pill, the blur should match its resting box. A window
+  // resize re-centers the pill without resizing it, hence the resize hook.
+  // Until the blur reports back (and anywhere it can't exist), the page
+  // keeps its opaque grey fallback.
+  const [nativeGlass, setNativeGlass] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const send = (rect) => import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke('dock_set_bar_glass', { rect }))
+      .then((applied) => { if (!cancelled) setNativeGlass(!!applied && !!rect); })
+      .catch(() => { if (!cancelled) setNativeGlass(false); });
+    const shelf = shelfRef.current;
+    if (!isGlass || !shelf) {
+      send(null);
+      return () => { cancelled = true; };
+    }
+    let frame = 0;
+    let last = '';
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const radius = parseFloat(getComputedStyle(shelf).borderTopLeftRadius) || 0;
+        const rect = [shelf.offsetLeft, shelf.offsetTop, shelf.offsetWidth, shelf.offsetHeight, radius];
+        const key = rect.join(',');
+        if (key === last) return;
+        last = key;
+        send(rect);
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(shelf);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isGlass]);
+
   // Items added/removed while the pill is already at its cap don't resize
   // the pill (so the observer stays quiet) — re-measure after each change.
   useEffect(() => {
@@ -471,12 +551,13 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
   // workspaceActivityService reports an app launching/closing would otherwise
   // make React rewrite the whole className string, including 'is-entering'.
   // Fades out ~550ms after mount and again each time the workspace changes.
-  const [entering, setEntering] = useState(true);
+  const [isEntering, setEntering] = useState(true);
   useEffect(() => {
     setEntering(true);
     const t = setTimeout(() => setEntering(false), 550);
     return () => clearTimeout(t);
   }, [workspace?.id, mode]);
+  const entering = isEntering && barPreferences.animateOpening !== false;
 
   // Launch bounce on click — same reasoning: state-driven so a same-tick
   // is-active change (clicking an app to focus it is exactly that) can't cut
@@ -506,11 +587,11 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
             return (
               <button
                 key={key}
-                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isOpen ? ' is-active' : ''}`}
+                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isOpen && showRunningIndicators ? ' is-active' : ''}`}
                 style={{ animationDelay: `${order * 16}ms` }}
                 onClick={() => { bounce(key); open(item); }}
                 onMouseEnter={() => setHoverLabel(item.title || item.url)}
-                title={item.url}
+                title={iconsMode ? title : item.url}
                 aria-label={`${title}${isOpen ? ' — open in browser' : ''}`}
               >
                 <span className="dockbar-place-tile">
@@ -542,11 +623,11 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
             return (
               <button
                 key={key}
-                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isRunning ? ' is-active' : ''}`}
+                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isRunning && showRunningIndicators ? ' is-active' : ''}`}
                 style={{ animationDelay: `${order * 16}ms` }}
                 onClick={() => { bounce(key); open(app); }}
                 onMouseEnter={() => setHoverLabel(label)}
-                title={app.path || label}
+                title={iconsMode ? label : app.path || label}
                 aria-label={`${label}${isRunning ? ' — running (click to focus)' : ''}`}
               >
                 <span className="dockbar-place-tile">
@@ -580,15 +661,14 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
             return (
               <button
                 key={key}
-                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isOpen ? ' is-active' : ''}${port ? ' is-live' : ''}`}
+                className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${isOpen && showRunningIndicators ? ' is-active' : ''}${port ? ' is-live' : ''}`}
                 style={{ animationDelay: `${order * 16}ms` }}
                 onClick={() => { bounce(key); open(app); }}
                 onMouseEnter={() => setHoverLabel(app.path || name)}
-                title={app.path || name}
+                title={iconsMode ? name : app.path || name}
                 aria-label={`${name}${parent ? ` in ${parent}` : ''}${port ? ` — dev server on :${port}` : ''}`}
               >
-                <span className="dockbar-place-tile">
-                  {!isFile && <span className="dockbar-place-tab" aria-hidden="true" />}
+                <span className={`dockbar-place-tile${isFile ? ' is-file' : ' is-folder'}`}>
                   {logoArt && (
                     <img
                       className={logoArt.invert ? 'is-inverted' : ''}
@@ -600,10 +680,9 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
                       }}
                     />
                   )}
-                  <FontAwesomeIcon
-                    icon={isFile ? faFileLines : faFolderOpen}
-                    style={{ display: logoArt ? 'none' : 'inline-block' }}
-                  />
+                  <span className="dockbar-paper-mark" style={{ display: logoArt ? 'none' : 'inline-block' }}>
+                    <AppMark kind={isFile ? fileMarkKind(app.path || name) : 'folder'} size={32} />
+                  </span>
                 </span>
                 <span className="dockbar-place-text">
                   <span className="dockbar-place-name">{name}</span>
@@ -639,11 +718,11 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
                 return (
                   <button
                     key={key}
-                    className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}`}
+                    className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${showRunningIndicators ? ' is-active' : ''}`}
                     style={{ animationDelay: `${order * 16}ms` }}
                     onClick={() => { bounce(key); focusLiveApp(app); }}
                     onMouseEnter={() => setHoverLabel(app.title && app.title !== label ? `${label} — ${app.title}` : label)}
-                    title={app.path || label}
+                    title={iconsMode ? label : app.path || label}
                     aria-label={t('db.runningFocus', { label })}
                   >
                     <span className="dockbar-place-tile">
@@ -669,11 +748,11 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
                 return (
                   <button
                     key={key}
-                    className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}`}
+                    className={`dockbar-place${entering ? ' is-entering' : ''}${bouncingKey === key ? ' is-bouncing' : ''}${showRunningIndicators ? ' is-active' : ''}`}
                     style={{ animationDelay: `${order * 16}ms` }}
                     onClick={() => { bounce(key); focusLiveTab(tab); }}
                     onMouseEnter={() => setHoverLabel(title)}
-                    title={tab.url}
+                    title={iconsMode ? title : tab.url}
                     aria-label={`${title} — open in browser`}
                   >
                     <span className="dockbar-place-tile">
@@ -695,7 +774,11 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
 
   return (
     <div
-      className={`dockbar dockbar--${side}`}
+      className={`dockbar dockbar--${side}${barPreferences.itemStyle === 'icons' ? ' dockbar--icons' : ''}${isGlass ? ' dockbar--glass' : ''}${isGlass && nativeGlass ? ' dockbar--native-glass' : ''}${barPreferences.animateOpening === false ? ' dockbar--no-motion' : ''}`}
+      style={{ '--dock-magnification': magnificationScale, '--cooldock-midnight': (!isGlass && barPreferences.backgroundColor) || undefined,
+        '--dock-text-color': barPreferences.textColor || undefined, '--dock-item-color': itemColor, '--dock-item-ink': itemInk,
+        '--dock-item-hover': itemColor && `color-mix(in srgb, ${itemColor} 94%, ${itemInk})` }}
+      data-item-palette={itemColor?.toLowerCase() === '#e4d5bb' ? 'sand' : undefined}
       role="toolbar"
       aria-label={t('db.label')}
       onMouseEnter={() => { pointerInsideRef.current = true; }}
@@ -709,16 +792,21 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
       <div className="dockbar-shelf" ref={shelfRef} data-workspace-id={workspace?.id}>
         {/* Logo switches the view (Active ⇄ workspace); the name opens the
             inline workspace picker, and scrolling over it steps through. */}
-        <div className={`dockbar-ws-chip${isActiveMode ? ' is-active-mode' : ''}`} onWheel={onChipWheel}>
+        <div
+          className={`dockbar-ws-chip${isActiveMode ? ' is-active-mode' : ''}`}
+          onWheel={onChipWheel}
+        >
           <button
             className="dockbar-ws-logo-btn"
-            onClick={toggleMode}
-            title={isActiveMode ? t('db.showWorkspace') : t('db.showEverything')}
+            onClick={iconsMode ? () => setPicking((p) => !p) : toggleMode}
+            title={iconsMode
+              ? `${isActiveMode ? t('db.active') : workspace?.name || 'CoolDesk'} — click to switch`
+              : isActiveMode ? t('db.showWorkspace') : t('db.showEverything')}
             aria-label={isActiveMode ? t('db.toWorkspaceView') : t('db.toActiveView')}
           >
-            <img src={logo} alt="" className="dockbar-ws-logo" />
+            <img src={coolDockIcon} alt="" className="dockbar-ws-logo" />
           </button>
-          <button
+          {!iconsMode && <button
             className={`dockbar-ws-name${hoverLabel ? ' is-hover-label' : ''}`}
             onClick={() => (workspaces.length > 1 ? setPicking((p) => !p) : pickWorkspace(workspace))}
             title={workspaces.length > 1 ? t('db.switchWorkspace') : workspace?.name || 'CoolDesk'}
@@ -727,7 +815,7 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
             <span className="dockbar-ws-name-text">
               {picking ? t('db.pick') : hoverLabel || (isActiveMode ? t('db.active') : workspace?.name || 'CoolDesk')}
             </span>
-          </button>
+          </button>}
         </div>
 
         {picking ? (
@@ -748,12 +836,29 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
               folder: live dev-server port, else git branch; file: its parent
               folder). Icons alone were only identifiable by hovering and
               reading the workspace chip at the far left. */}
+          {picking && iconsMode && (
+            <button
+              className={`dockbar-place dockbar-ws-option is-entering${isActiveMode ? ' is-current' : ''}`}
+              style={{ '--ws-color': '#34d399' }}
+              onClick={pickActive}
+              aria-current={isActiveMode ? 'true' : undefined}
+            >
+              <span className="dockbar-place-tile dockbar-ws-option-tile">
+                <img src={coolDockIcon} alt="" />
+              </span>
+              <span className="dockbar-place-text">
+                <span className="dockbar-place-name">{t('db.active')}</span>
+                <span className="dockbar-place-parent">{t('db.showEverything')}</span>
+              </span>
+            </button>
+          )}
           {picking && rankedWorkspaces.map((ws, idx) => (
             <WorkspaceOption
               key={ws.id}
               ws={ws}
               idx={idx}
               isCurrent={ws.id === workspace?.id && !isActiveMode}
+              idxOffset={iconsMode ? 1 : 0}
               onPick={pickWorkspace}
             />
           ))}
@@ -784,22 +889,14 @@ export function WorkspaceDockBar({ workspaces = [], activeWorkspace, onSelectWor
         <span className="dockbar-sep" />
 
         <div className="dockbar-controls">
-          {/* The bar is one row tall with no room for an editor, so editing —
-              renaming, adding links/apps/folders, todos, notes — happens in the
-              spotlight window's /edit-workspace mode for this workspace. */}
-          {workspace && !isActiveMode && (
-            <button
-              className="dockbar-ctrl"
-              onClick={() => openSpotlightEdit(workspace)}
-              title={t('db.editTitle', { name: workspace.name || t('db.workspace') })}
-              aria-label={t('db.edit')}
-            >
-              <FontAwesomeIcon icon={faPen} />
-            </button>
-          )}
-          {/* Back to the full app. No manual hide button: the bar already
-              auto-collapses to its edge handle when the cursor leaves it. */}
-          <OpenFullAppButton className="dockbar-ctrl" from="bar" />
+          <button
+            className="dockbar-ctrl"
+            onClick={() => openSettingsSection('windows').catch(e => console.error('[Dock] settings failed:', e))}
+            title={t('st.dockOptions')}
+            aria-label={t('st.dockOptions')}
+          >
+            <FontAwesomeIcon icon={faGear} />
+          </button>
         </div>
       </div>
     </div>

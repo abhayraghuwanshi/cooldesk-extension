@@ -82,6 +82,57 @@ fn read_capped(p: &Path, max_bytes: u64, label: &str) -> Result<(Vec<u8>, u64), 
     Ok((bytes, size))
 }
 
+/// Only complete, valid UTF-8 files can be opened for editing.
+#[tauri::command]
+pub async fn read_editable_text_file(path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let (bytes, _) = read_capped(Path::new(&path), MAX_TEXT_BYTES, "Text file")?;
+        if bytes.contains(&0) {
+            return Err("Binary files cannot be edited as text.".into());
+        }
+        String::from_utf8(bytes).map_err(|_| "Only UTF-8 text files can be edited.".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn replace_text_file(path: &Path, expected: &str, content: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    static SAVE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = SAVE_LOCK.lock().map_err(|e| e.to_string())?;
+    if content.len() as u64 > MAX_TEXT_BYTES || content.contains('\0') {
+        return Err("Edited text must be at most 512 KB and contain no NUL characters.".into());
+    }
+    // Edit the target of a symlink while keeping the link itself intact.
+    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    let metadata = path.metadata().map_err(|e| e.to_string())?;
+    if !metadata.is_file() || metadata.permissions().readonly() {
+        return Err("This file is not writable.".into());
+    }
+    // Check existing write access before replacing the entry in the directory.
+    let original = std::fs::OpenOptions::new().write(true).open(&path).map_err(|e| e.to_string())?;
+    drop(original);
+    let parent = path.parent().ok_or("The file has no parent folder.")?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    staged.write_all(content.as_bytes()).map_err(|e| e.to_string())?;
+    staged.as_file().set_permissions(metadata.permissions()).map_err(|e| e.to_string())?;
+    staged.as_file().sync_all().map_err(|e| e.to_string())?;
+    let (latest, _) = read_capped(&path, MAX_TEXT_BYTES, "Text file")?;
+    if latest != expected.as_bytes() {
+        return Err("This file changed on disk. Copy your draft before reopening the file.".into());
+    }
+    staged.persist(path).map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn save_edited_text_file(path: String, expected: String, content: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || replace_text_file(Path::new(&path), &expected, &content))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn mime_for_ext(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
         "png" => "image/png",
@@ -162,4 +213,22 @@ pub async fn preview_pdf_file(path: String) -> Result<PdfPreview, String> {
     })
     .await
     .map_err(|e| format!("preview_pdf_file panicked: {e}"))?
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::replace_text_file;
+
+    #[test]
+    fn saves_text_and_preserves_external_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.txt");
+        std::fs::write(&path, "original").unwrap();
+        replace_text_file(&path, "original", "edited").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited");
+
+        std::fs::write(&path, "external edit").unwrap();
+        assert!(replace_text_file(&path, "edited", "draft").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "external edit");
+    }
 }

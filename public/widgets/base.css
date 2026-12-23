@@ -512,3 +512,25 @@ html[data-skin="clay"] button.primary:hover { background: #e07a4f; color: #fff; 
 /* Translated labels run longer (i18n.js): a button in a row gives way with
    an ellipsis instead of pushing its neighbours out of the card. */
 .row > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Extension frames receive the active template's resolved CSS variables.
+   Standalone and desktop frames keep the defaults above. */
+html[data-template] .big {
+  font-family: var(--sk-display);
+  font-weight: var(--sk-wt);
+  letter-spacing: var(--sk-ls);
+  text-shadow: var(--sk-glow);
+}
+html[data-template] .mono { font-family: var(--mono); }
+html[data-template] :is(button, .btn, input, select, textarea) {
+  font-family: var(--sans);
+  border-radius: var(--radius);
+  border-width: var(--sk-bw);
+}
+html[data-template][data-embed] button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--sk-on);
+  box-shadow: none;
+}
+html[data-template][data-embed] button.primary:hover { filter: brightness(1.1); }

@@ -6,6 +6,7 @@ import {
   submitFeedback,
 } from '../../services/analytics';
 import { pingSoon } from '../../services/updateService';
+import { APP_NAME } from '../../shared/appName';
 
 const ISSUES_URL = 'https://github.com/abhayraghuwanshi/cooldesk-extension/issues/new';
 
@@ -64,7 +65,7 @@ export function FeedbackPrompt() {
 
   return (
     <div className="update-banner" role="status">
-      <span className="update-banner__text">How's CoolDesk working for you?</span>
+      <span className="update-banner__text">How's {APP_NAME} working for you?</span>
       <div className="update-banner__actions">
         {CHOICES.map((c) => (
           <button

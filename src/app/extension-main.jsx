@@ -6,6 +6,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import ExtensionApp from './ExtensionApp.jsx';
 import '../shared/styles/base.css';
+import { initWindowActivity } from '../shared/windowActivity';
+
+// Pause animations while the tab is hidden / unfocused.
+initWindowActivity();
 
 // No electron shim needed for extension
 // No chrome polyfill needed - we're in actual Chrome

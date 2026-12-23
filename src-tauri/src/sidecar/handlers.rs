@@ -25,6 +25,10 @@ pub struct AppState {
     /// Pending close-tab actions for HTTP polling fallback.
     /// Extensions poll GET /cmd/close-next to dequeue and handle them.
     pub pending_closes: Arc<std::sync::Mutex<VecDeque<serde_json::Value>>>,
+    /// Requests the sidecar has handed to the app's Spotlight window and is
+    /// waiting on, keyed by request id (see mcp.rs `ask_app`). The window
+    /// answers with POST /mcp/app-result, which resolves the sender.
+    pub pending_app_requests: Arc<std::sync::Mutex<HashMap<String, tokio::sync::oneshot::Sender<serde_json::Value>>>>,
 }
 
 impl AppState {
@@ -49,6 +53,7 @@ impl AppState {
             ws_broadcast,
             pending_jumps: Arc::new(std::sync::Mutex::new(VecDeque::new())),
             pending_closes: Arc::new(std::sync::Mutex::new(VecDeque::new())),
+            pending_app_requests: Default::default(),
         }
     }
 

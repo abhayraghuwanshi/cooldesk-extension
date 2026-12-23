@@ -76,6 +76,16 @@ export function useAiCli() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adapterId]);
 
+  // Settings → AI (another window) picks the agent too: follow it. The
+  // spotlight window stays alive, so reading the key once at mount missed it.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === ADAPTER_KEY && e.newValue) setAdapterId(e.newValue);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   const selectAdapter = useCallback((id) => {
     setAdapterId(id);
     localStorage.setItem(ADAPTER_KEY, id);

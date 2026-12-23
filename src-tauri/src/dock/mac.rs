@@ -27,7 +27,7 @@ use core_foundation::base::{CFType, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
-use objc2_app_kit::{NSApplication, NSEvent, NSScreen, NSWindow, NSWindowCollectionBehavior, NSNormalWindowLevel, NSStatusWindowLevel};
+use objc2_app_kit::{NSApplication, NSEvent, NSScreen, NSWindow, NSWindowCollectionBehavior, NSFloatingWindowLevel, NSNormalWindowLevel, NSStatusWindowLevel};
 
 /// AppKit-space `(frame, visibleFrame)` — each as `(x, y, width, height)` in
 /// points, bottom-left origin — of the screen the cursor is currently on.
@@ -67,12 +67,50 @@ pub fn cursor_screen_rects() -> Option<((f64, f64, f64, f64), (f64, f64, f64, f6
         })
         .or_else(|| NSScreen::mainScreen(mtm))
         .or_else(|| screens.iter().next())?;
+    Some(screen_rects(&screen))
+}
+
+fn screen_rects(screen: &NSScreen) -> ((f64, f64, f64, f64), (f64, f64, f64, f64)) {
     let f = screen.frame();
     let v = screen.visibleFrame();
-    Some((
+    (
         (f.origin.x, f.origin.y, f.size.width, f.size.height),
         (v.origin.x, v.origin.y, v.size.width, v.size.height),
-    ))
+    )
+}
+
+/// Exposed height of the system Dock on this screen. An auto-hidden Dock
+/// can slide into view without changing NSScreen.visibleFrame.
+pub fn bottom_dock_inset((x, y, width, _): (f64, f64, f64, f64)) -> f64 {
+    use core_foundation::dictionary::CFDictionary;
+    use core_graphics::{display::CGDisplay, window};
+
+    let Some(list) = window::copy_window_info(window::kCGWindowListOptionOnScreenOnly, 0) else {
+        return 0.0;
+    };
+    // Quartz points start at the primary display's top left.
+    let bottom = CGDisplay::main().bounds().size.height - y;
+    let value = |dict: &CFDictionary, key: &CFString| {
+        dict.find(key.as_CFTypeRef().cast()).map(|ptr| unsafe {
+            CFType::wrap_under_get_rule(*ptr)
+        })
+    };
+    let owner = CFString::from_static_string("kCGWindowOwnerName");
+    let layer = CFString::from_static_string("kCGWindowLayer");
+    let bounds = CFString::from_static_string("kCGWindowBounds");
+    list.iter().filter_map(|ptr| {
+        let dict = unsafe { CFDictionary::wrap_under_get_rule((*ptr).cast()) };
+        if value(&dict, &layer)?.downcast::<CFNumber>()?.to_i64()? != 20
+            || value(&dict, &owner)?.downcast::<CFString>()?.to_string() != "Dock" {
+            return None;
+        }
+        let rect = value(&dict, &bounds)?.downcast::<CFDictionary>()?;
+        let n = |key| value(&rect, &CFString::from_static_string(key))?.downcast::<CFNumber>()?.to_f64();
+        let (left, top, w, h) = (n("X")?, n("Y")?, n("Width")?, n("Height")?);
+        let exposed = bottom - top;
+        (w > h && left + w / 2.0 >= x && left + w / 2.0 < x + width
+            && exposed > 2.0 && top + h >= bottom - 2.0).then_some(exposed)
+    }).fold(0.0, f64::max)
 }
 
 /// Applies an AppKit-space frame (points, bottom-left origin) to the window
@@ -146,7 +184,7 @@ pub fn allow_over_fullscreen_spaces(window: &tauri::Window) {
     ns_window.setCollectionBehavior(behavior);
 }
 
-/// Spotlight-only: on top of `allow_over_fullscreen_spaces`'s bits, adds
+/// For transient overlays: on top of `allow_over_fullscreen_spaces`'s bits, adds
 /// `Stationary` + `IgnoresCycle` and raises the window to `NSStatusWindowLevel`
 /// so the overlay can actually render above another app's fullscreen Space
 /// (see the module doc comment). This combination makes a window behave like
@@ -154,7 +192,7 @@ pub fn allow_over_fullscreen_spaces(window: &tauri::Window) {
 /// transient search overlay the user dismisses, wrong for anything the user
 /// needs to keep interacting with (the sidebar/handle drawer). Do not call
 /// this on `main` or `handle`.
-pub fn promote_spotlight_over_fullscreen_spaces(window: &tauri::Window) {
+pub fn promote_overlay_over_fullscreen_spaces(window: &tauri::Window) {
     let Ok(ptr) = window.ns_window() else { return };
     let ns_window: &NSWindow = unsafe { &*(ptr as *mut NSWindow) };
     let behavior = ns_window.collectionBehavior()
@@ -205,7 +243,7 @@ pub fn show_over_fullscreen_spaces(window: &tauri::Window) {
 /// Dock/sidebar-only: joins whatever Space(s) are currently active/on-screen
 /// (including a fullscreen one belonging to another app) via the same private
 /// Spaces API `show_over_fullscreen_spaces` uses for the spotlight overlay —
-/// but, unlike that function, does NOT raise the window's level, mark it
+/// but, unlike that function, does not mark the window
 /// `Stationary`/`IgnoresCycle`, or steal key-window focus. The drawer/handle
 /// must stay a normal, single-level, Cmd+Tab-able window reachable from the
 /// in-app "back to full window" control (see `allow_over_fullscreen_spaces`'s
@@ -217,16 +255,16 @@ pub fn show_over_fullscreen_spaces(window: &tauri::Window) {
 /// the user across later Space switches instead of only covering the Space
 /// active at the moment it was first expanded/collapsed.
 ///
-/// Note: per the module doc comment, an elevated window level
-/// (`NSStatusWindowLevel`+) is what actually lets a window's *content* render
-/// above another app's fullscreen Space, separate from merely joining that
-/// Space. Skipping the elevated level here (as requested, to avoid the
-/// regression above) means the dock/sidebar joins the fullscreen Space but
-/// may still render behind that app's own content — this needs verifying
-/// against a real fullscreen app before relying on it.
+/// The Dock bar and pet handle also need an elevated level in fullscreen.
 pub fn join_fullscreen_space(window: &tauri::Window) {
     let Ok(ptr) = window.ns_window() else { return };
     let ns_window: &NSWindow = unsafe { &*(ptr as *mut NSWindow) };
+    if matches!(window.label(), "bar" | "bar-handle") {
+        let level = if any_fullscreen_space() { NSStatusWindowLevel } else { NSFloatingWindowLevel };
+        if ns_window.level() != level {
+            ns_window.setLevel(level);
+        }
+    }
     super::cgs::join_active_spaces(ns_window.windowNumber() as i64);
 }
 
@@ -262,19 +300,21 @@ pub fn window_frame(window: &tauri::Window) -> Option<(f64, f64, f64, f64)> {
     Some((frame.origin.x, frame.origin.y, frame.size.width, frame.size.height))
 }
 
-/// Reverses `allow_over_fullscreen_spaces` — used when a window goes back to
+/// Reverses `allow_over_fullscreen_spaces` and `promote_overlay_over_fullscreen_spaces` — used when a window goes back to
 /// being a normal, single-Space document window (e.g. dock disabled).
 ///
 /// Normal level and `FullScreenPrimary`, so the green button / ⌃⌘F can take
 /// the full app fullscreen again. This used to drop the window to
 /// `NSFloatingWindowLevel`, and AppKit won't make a floating window
 /// fullscreen — after any trip through the dock, fullscreen was gone.
-#[allow(dead_code)] // undoes allow_over_fullscreen_spaces; no caller since the main window stopped docking
 pub fn restrict_to_current_space(window: &tauri::Window) {
     let Ok(ptr) = window.ns_window() else { return };
     let ns_window: &NSWindow = unsafe { &*(ptr as *mut NSWindow) };
     let behavior = (ns_window.collectionBehavior()
-        & !(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary))
+        & !(NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle))
         | NSWindowCollectionBehavior::FullScreenPrimary;
     ns_window.setCollectionBehavior(behavior);
     ns_window.setLevel(NSNormalWindowLevel);
@@ -290,6 +330,12 @@ pub struct MacDockPrefs {
     pub autohide: bool,
     /// Icon size in points (the Dock's thickness, minus its padding).
     pub tile_size: f64,
+    /// Whether magnification is enabled. When it is, the Dock grows beyond
+    /// `tile_size` as the pointer enters its reveal zone.
+    pub magnification: bool,
+    /// Magnified icon size in points. This is the footprint we must clear for
+    /// an auto-hidden system Dock, not merely its resting icon size.
+    pub large_size: f64,
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -334,10 +380,93 @@ pub fn mac_dock_prefs() -> MacDockPrefs {
         .and_then(|n| n.to_f64())
         .filter(|n| *n > 0.0)
         .unwrap_or(48.0);
-    MacDockPrefs { orientation, autohide, tile_size }
+    let magnification = dock_pref("magnification")
+        .and_then(|v| {
+            v.downcast::<CFBoolean>()
+                .map(bool::from)
+                .or_else(|| v.downcast::<CFNumber>().and_then(|n| n.to_i64()).map(|n| n != 0))
+        })
+        .unwrap_or(false);
+    let large_size = dock_pref("largesize")
+        .and_then(|v| v.downcast::<CFNumber>())
+        .and_then(|n| n.to_f64())
+        .filter(|n| *n > 0.0)
+        .unwrap_or(tile_size);
+    MacDockPrefs { orientation, autohide, tile_size, magnification, large_size }
+}
+
+/// System Settings → Accessibility → Display → Reduce transparency. While it's
+/// on, macOS draws every blur (`set_glass_backdrop` too) as solid grey.
+pub fn reduce_transparency() -> bool {
+    let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+    unsafe { objc2::msg_send![&*workspace, accessibilityDisplayShouldReduceTransparency] }
 }
 
 /// Whether any display is showing an app's fullscreen Space right now.
 pub fn any_fullscreen_space() -> bool {
     super::cgs::any_active_space_fullscreen()
+}
+
+thread_local! {
+    /// The blur view behind each window's glass shelf, by window label. Main
+    /// thread only (AppKit), hence thread-local rather than a static Mutex.
+    static GLASS_VIEWS: std::cell::RefCell<std::collections::HashMap<String, objc2::rc::Retained<objc2_app_kit::NSVisualEffectView>>> =
+        Default::default();
+}
+
+/// Native macOS blur ("vibrancy", the material the system Dock and menus
+/// use) behind the dock's Glass shelf. CSS can't do this: backdrop-filter in
+/// a transparent WKWebView only sees the page, not the desktop behind it.
+///
+/// `rect` is the shelf's box in CSS px (= points), top-left origin, plus its
+/// corner radius; the blur covers exactly that, so the see-through margin
+/// around the pill stays clear. `None` removes it. Returns whether the blur
+/// is in place. Must run on the main thread.
+pub fn set_glass_backdrop(window: &tauri::Window, rect: Option<(f64, f64, f64, f64, f64)>) -> bool {
+    use objc2_app_kit::{NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSVisualEffectView, NSWindowOrderingMode};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return false };
+    let Ok(ptr) = window.ns_window() else { return false };
+    let ns_window: &NSWindow = unsafe { &*(ptr as *mut NSWindow) };
+    let Some(content) = ns_window.contentView() else { return false };
+    let label = window.label().to_string();
+    let always_dark = label == "sidebar"; // its text is light in both appearances
+    GLASS_VIEWS.with(|views| {
+        let mut views = views.borrow_mut();
+        let Some((x, y, width, height, radius)) = rect else {
+            if let Some(view) = views.remove(&label) {
+                view.removeFromSuperview();
+            }
+            return true;
+        };
+        let view = views
+            .entry(label)
+            .or_insert_with(|| {
+                let view = NSVisualEffectView::new(mtm);
+                // Follows the system's light/dark appearance, like the Dock.
+                view.setMaterial(NSVisualEffectMaterial::Popover);
+                if always_dark {
+                    use objc2_app_kit::{NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua};
+                    view.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
+                }
+                view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
+                // Active even while CoolDesk isn't the frontmost app, which
+                // is nearly always for a dock.
+                view.setState(NSVisualEffectState::Active);
+                view.setWantsLayer(true);
+                // Below the web view's own content, so the page draws on top.
+                content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
+                view
+            })
+            .clone();
+        let bounds = content.bounds();
+        let top = if content.isFlipped() { y } else { bounds.size.height - y - height };
+        view.setFrame(NSRect::new(NSPoint::new(x, top), NSSize::new(width, height)));
+        if let Some(layer) = view.layer() {
+            layer.setCornerRadius(radius);
+            layer.setMasksToBounds(true);
+        }
+        true
+    })
 }

@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { WidgetThemeContext } from './widgetTheme';
+import { memo, useContext, useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AccentColorPicker } from '../../shared/components/AccentColorPicker.jsx';
 import {
@@ -32,18 +33,45 @@ const bridgeOnLoad = (e) => {
     attachWidgetHostBridge(e.currentTarget, widgetEmbedOrigin());
 };
 
+// Bundled frames are same-origin. Apply the same snapshot on load and on
+// look changes without navigating the frame or losing widget state.
+function CatalogFrame({ widget, theme, tint, clear, fit, center, ...props }) {
+    const template = useContext(WidgetThemeContext);
+    const ref = useRef(null);
+    const apply = useCallback(() => {
+        const root = ref.current?.contentDocument?.documentElement;
+        if (!template || !root) return;
+        root.dataset.template = '';
+        root.dataset.theme = template.mode;
+        for (const [name, value] of Object.entries(template.vars)) root.style.setProperty(name, value);
+    }, [template]);
+    useLayoutEffect(apply, [apply]);
+    return <iframe {...props} ref={ref}
+        src={widgetEmbedUrl(widget.id, template ? null : theme, template ? undefined : tint, {
+            clear: !!template || clear, fit, center,
+        })}
+        onLoad={e => { apply(); bridgeOnLoad(e); }}
+    />;
+}
+
 // User-authored widgets render in the extension's sandboxed page: opaque
 // origin, no chrome APIs, inline scripts allowed by the sandbox CSP. The
 // pasted HTML and theme are handed over post-load; storage is relayed over
 // the same bridge protocol, namespaced per widget.
 function CustomWidgetFrame({ widget, theme, className, style }) {
+    const template = useContext(WidgetThemeContext);
+    const ref = useRef(null);
+    const frameTheme = useMemo(() => template && { mode: template.mode, vars: template.vars }, [template]);
+    useLayoutEffect(() => {
+        if (frameTheme) ref.current?.contentWindow?.postMessage({ type: 'cooldesk:template', template: frameTheme }, '*');
+    }, [frameTheme]);
     const onLoad = (e) => {
         const frame = e.currentTarget;
         frame.classList.add('loaded');
         attachWidgetHostBridge(frame, '*', `c:${widget.id}:`);
         try {
             frame.contentWindow.postMessage(
-                { type: 'cooldesk:custom-widget', html: widget.html, theme },
+                { type: 'cooldesk:custom-widget', html: widget.html, theme: template?.mode || theme, template: frameTheme },
                 '*'
             );
         } catch { /* frame gone */ }
@@ -51,6 +79,7 @@ function CustomWidgetFrame({ widget, theme, className, style }) {
     return (
         <iframe
             className={className}
+            ref={ref}
             src="widget-sandbox.html"
             title={widget.name}
             sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
@@ -169,6 +198,7 @@ function useWidgetTheme() {
 }
 
 const WidgetTile = memo(function WidgetTile({ tile, widget, theme, dragging, onResize, onRemove, onRecolor, onDragStart, onDragEnter, onDragEnd }) {
+    const template = useContext(WidgetThemeContext);
     useLanguage(); // widget URLs carry ?lang= — re-render on a language switch
     const [menu, setMenu] = useState(null);
 
@@ -206,7 +236,8 @@ const WidgetTile = memo(function WidgetTile({ tile, widget, theme, dragging, onR
 
     return (
         <div
-            className={`wgb-tile ${clearTiles(theme) && !widget.custom ? 'wgb-tile-clear' : ''} ${dragging ? 'wgb-tile-dragging' : ''} ${tile.color ? 'has-accent' : ''}`}
+            data-style-tile={template ? tile.id : undefined}
+            className={`wgb-tile ${template || (clearTiles(theme) && !widget.custom) ? 'wgb-tile-clear' : ''} ${dragging ? 'wgb-tile-dragging' : ''} ${tile.color ? 'has-accent' : ''}`}
             style={{
                 gridColumn: `span ${cols}`,
                 gridRow: `span ${rows}`,
@@ -223,12 +254,8 @@ const WidgetTile = memo(function WidgetTile({ tile, widget, theme, dragging, onR
             {widget.custom ? (
                 <CustomWidgetFrame widget={widget} theme={theme} className="wgb-frame" />
             ) : (
-                <iframe
-                    className="wgb-frame"
-                    src={widgetEmbedUrl(widget.id, theme, tile.color, { clear: clearTiles(theme) })}
-                    title={widget.name}
-                    onLoad={bridgeOnLoad}
-                />
+                <CatalogFrame className="wgb-frame" widget={widget} theme={theme}
+                    tint={tile.color} clear={clearTiles(theme)} title={widget.name} />
             )}
             <div className="wgb-tile-controls">
                 <span
@@ -399,6 +426,7 @@ const NEW_CUSTOM = '::new-custom';
 
 function WidgetPicker({ board, theme, customs, onAdd, onRemove, onClose, onCreateCustom, onDeleteCustom, onRenameCustom }) {
     useLanguage();
+    const template = useContext(WidgetThemeContext);
     const [category, setCategory] = useState('All');
     const [query, setQuery] = useState('');
     const [selectedId, setSelectedId] = useState(WIDGET_CATALOG[0].id);
@@ -527,7 +555,8 @@ function WidgetPicker({ board, theme, customs, onAdd, onRemove, onClose, onCreat
                         </div>
                     ) : selected && (
                         <div className="wgb-picker-preview">
-                            <div className="wgb-preview-stage">
+                            <div className={`wgb-preview-stage ${template?.look ? 'skin-' + template.look : ''}`}
+                                data-template-preview={template ? '' : undefined} style={template?.preview}>
                                 {/* Live and interactive — try the widget before adding it. */}
                                 {selected.custom ? (
                                     <CustomWidgetFrame
@@ -538,13 +567,13 @@ function WidgetPicker({ board, theme, customs, onAdd, onRemove, onClose, onCreat
                                         style={{ height: selected.h }}
                                     />
                                 ) : (
-                                    <iframe
+                                    <CatalogFrame
                                         key={selected.id}
                                         className="wgb-preview-frame"
-                                        src={widgetEmbedUrl(selected.id, theme)}
+                                        widget={selected}
+                                        theme={theme}
                                         title={`${selected.name} preview`}
                                         style={{ height: selected.h }}
-                                        onLoad={bridgeOnLoad}
                                     />
                                 )}
                             </div>
@@ -882,17 +911,12 @@ const WidgetBoard = memo(function WidgetBoard({ storageArea, compact = false, de
 });
 
 // One widget on its own, without the board around it — the Custom layout's
-// per-widget cards (faces/overview/CardBoard.jsx). Same frame, theme,
+// per-widget cards (modules/overview/CardBoard.jsx). Same frame, theme,
 // see-through and storage bridge as a board tile; the card supplies the
 // surface, size and edit controls.
-// `theme`: force 'light' / 'dark' regardless of the app theme (a start page
-// with its own surface — e.g. a cream "newspaper" — needs dark text). A forced
-// theme always draws clear (no widget card), so the host surface shows.
-// `skin`: a Workflow board skin name; the widget restyles itself to match.
-const WidgetEmbed = memo(function WidgetEmbed({ widgetId, center = false, theme: forcedTheme = null, skin = null }) {
+const WidgetEmbed = memo(function WidgetEmbed({ widgetId, center = false }) {
     useLanguage();
-    const appTheme = useWidgetTheme();
-    const theme = forcedTheme || appTheme;
+    const theme = useWidgetTheme();
     const widget = useMemo(
         () => getWidget(widgetId) || loadCustomWidgets().find(c => c.id === widgetId) || null,
         [widgetId]
@@ -901,20 +925,9 @@ const WidgetEmbed = memo(function WidgetEmbed({ widgetId, center = false, theme:
     return widget.custom ? (
         <CustomWidgetFrame widget={widget} theme={theme} className="wgb-frame" />
     ) : (
-        <iframe
-            className="wgb-frame"
-            src={widgetEmbedUrl(widget.id, theme, undefined, {
-                clear: forcedTheme ? !IS_TAURI : clearTiles(theme),
-                // Scaled from a ~240px-wide design (fitW overrides for wider
-                // layouts), so a small square card fills out rather than
-                // leaving a wide margin.
-                fit: widget.fit ? { w: widget.fitW || 240, h: widget.h } : null,
-                center,
-                skin,
-            })}
-            title={widget.name}
-            onLoad={bridgeOnLoad}
-        />
+        <CatalogFrame className="wgb-frame" widget={widget} theme={theme}
+            clear={clearTiles(theme)} center={center} title={widget.name}
+            fit={widget.fit ? { w: widget.fitW || 240, h: widget.h } : null} />
     );
 });
 
