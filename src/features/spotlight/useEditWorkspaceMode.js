@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { savedOrThrow } from '../../db/saved.js';
 import { notifyWsContentChanged } from '../../shared/activeSpace';
 
 // Same plain-text ↔ rich-text bridge WorkspaceContextPanel.jsx uses, so a note
@@ -63,6 +64,14 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
     const [editingTodoId, setEditingTodoId] = useState(null);
     // 'todo' | 'notes' for the standalone /todo and /notes views, else null.
     const [focus, setFocus] = useState(null);
+    // A note or todo that didn't reach the database: say so, it's only on
+    // screen. (A ref: showFeedback may change every render.)
+    const showFeedbackRef = useRef(showFeedback);
+    showFeedbackRef.current = showFeedback;
+    const saveFailed = useCallback((err) => {
+        console.error('[Spotlight] edit-workspace: save failed', err);
+        showFeedbackRef.current?.('Not saved. Please try again.', 'error');
+    }, []);
 
     /**
      * @param opts.focus 'todo' | 'notes' — only that list (see above).
@@ -99,19 +108,19 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
                 const { saveWorkspaceTodo } = await import('../../db/index.js');
                 const todo = makeTodo(ws.id, add);
                 todoList = [...todoList, todo];
-                saveWorkspaceTodo(todo).then(() => notifyWsContentChanged(todo.workspaceId)).catch(() => { });
+                saveWorkspaceTodo(todo).then(savedOrThrow).then(() => notifyWsContentChanged(todo.workspaceId)).catch(saveFailed);
             } else if (add && opts.focus === 'notes') {
                 const { saveWorkspaceNote } = await import('../../db/index.js');
                 const note = makeNote(ws.id, add);
                 noteList = [note, ...noteList];
-                saveWorkspaceNote(note).then(() => notifyWsContentChanged(note.workspaceId)).catch(() => { });
+                saveWorkspaceNote(note).then(savedOrThrow).then(() => notifyWsContentChanged(note.workspaceId)).catch(saveFailed);
             }
             setNotes(noteList);
             setTodos(todoList);
         } catch (e) {
             console.warn('[Spotlight] edit-workspace: failed to load notes/todos', e);
         }
-    }, [setCommandMode, setQuery]);
+    }, [setCommandMode, setQuery, saveFailed]);
 
     const exit = useCallback(() => {
         setCommandMode(null);
@@ -199,18 +208,18 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
         const { saveWorkspaceTodo } = await import('../../db/index.js');
         const todo = makeTodo(workspaceId, trimmed);
         setTodos(prev => [...prev, todo]);
-        saveWorkspaceTodo(todo).then(() => notifyWsContentChanged(todo.workspaceId)).catch(() => { });
-    }, [workspaceId]);
+        saveWorkspaceTodo(todo).then(savedOrThrow).then(() => notifyWsContentChanged(todo.workspaceId)).catch(saveFailed);
+    }, [workspaceId, saveFailed]);
 
     const toggleTodo = useCallback(async (id) => {
         const { saveWorkspaceTodo } = await import('../../db/index.js');
         setTodos(prev => {
             const next = prev.map(t => (t.id === id ? { ...t, done: !t.done, updatedAt: Date.now() } : t));
             const updated = next.find(t => t.id === id);
-            if (updated) saveWorkspaceTodo(updated).then(() => notifyWsContentChanged(updated.workspaceId)).catch(() => { });
+            if (updated) saveWorkspaceTodo(updated).then(savedOrThrow).then(() => notifyWsContentChanged(updated.workspaceId)).catch(saveFailed);
             return next;
         });
-    }, []);
+    }, [saveFailed]);
 
     const removeTodo = useCallback(async (id) => {
         const { deleteWorkspaceTodo } = await import('../../db/index.js');
@@ -227,9 +236,9 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
         const { saveWorkspaceNote } = await import('../../db/index.js');
         const note = makeNote(workspaceId, trimmed);
         setNotes(prev => [note, ...prev]);
-        saveWorkspaceNote(note).then(() => notifyWsContentChanged(note.workspaceId)).catch(() => { });
+        saveWorkspaceNote(note).then(savedOrThrow).then(() => notifyWsContentChanged(note.workspaceId)).catch(saveFailed);
         return note.id;
-    }, [workspaceId]);
+    }, [workspaceId, saveFailed]);
 
     const removeNote = useCallback(async (id) => {
         const { deleteNote } = await import('../../db/index.js');
@@ -245,10 +254,10 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
             const note = prev.find(n => n.id === id);
             if (!note) return prev;
             const updated = { ...note, text: html, updatedAt: Date.now() };
-            saveWorkspaceNote(updated).then(() => notifyWsContentChanged(updated.workspaceId)).catch(() => { });
+            saveWorkspaceNote(updated).then(savedOrThrow).then(() => notifyWsContentChanged(updated.workspaceId)).catch(saveFailed);
             return prev.map(n => (n.id === id ? updated : n));
         });
-    }, []);
+    }, [saveFailed]);
 
     const updateNoteTitle = useCallback(async (id, title) => {
         const { saveWorkspaceNote } = await import('../../db/index.js');
@@ -256,10 +265,10 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
             const note = prev.find(n => n.id === id);
             if (!note) return prev;
             const updated = { ...note, title, updatedAt: Date.now() };
-            saveWorkspaceNote(updated).then(() => notifyWsContentChanged(updated.workspaceId)).catch(() => { });
+            saveWorkspaceNote(updated).then(savedOrThrow).then(() => notifyWsContentChanged(updated.workspaceId)).catch(saveFailed);
             return prev.map(n => (n.id === id ? updated : n));
         });
-    }, []);
+    }, [saveFailed]);
 
     // ── Todo inline text edit (separate from toggling done) ──
     const startEditTodo = useCallback((id) => setEditingTodoId(id), []);
@@ -272,10 +281,10 @@ export function useEditWorkspaceMode({ showFeedback, setCommandMode, setQuery, s
         setTodos(prev => {
             const next = prev.map(t => (t.id === id ? { ...t, text: trimmed, updatedAt: Date.now() } : t));
             const updated = next.find(t => t.id === id);
-            if (updated) saveWorkspaceTodo(updated).then(() => notifyWsContentChanged(updated.workspaceId)).catch(() => { });
+            if (updated) saveWorkspaceTodo(updated).then(savedOrThrow).then(() => notifyWsContentChanged(updated.workspaceId)).catch(saveFailed);
             return next;
         });
-    }, []);
+    }, [saveFailed]);
 
     return {
         workspaceId, workspace, notes, todos, renaming, focus,

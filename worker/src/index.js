@@ -9,7 +9,7 @@
 //                       uninstaller and by Chrome when the extension is removed.
 //
 // We never store IPs or any user content. A ping carries only:
-//   install_id, os, app_version, install_source, channel, locale, event,
+//   install_id, product, os, app_version, install_source, channel, locale, event,
 //   spotlight_opens, active_minutes, ping_failures, features{name:int}, feedback
 // Feature names and feedback values are whitelisted here as well as in the app.
 // The date is assigned server-side (UTC) — client dates are not trusted.
@@ -25,7 +25,11 @@ const FEATURES = new Set([
   'result_opened', 'open_tab', 'open_url', 'open_app', 'open_file',
   'workspace_opened', 'workspace_created', 'agent_query', 'clipboard_copy',
   'vault_unlock', 'dock_enabled', 'onboarding_done',
+  'tab_opened', 'page_load', 'web_search', 'board_view', 'download',
+  'history_import', 'mcp_opened',
 ]);
+// Which app sent the ping. Pings without one are CoolDesk (older versions).
+const PRODUCTS = new Set(['cooldesk', 'kaze-browser', 'sidebar', 'dock', 'spotlight']);
 const FEEDBACK = new Set(['great', 'okay', 'not_for_me']);
 const BYE_REASONS = new Set([
   'not_useful', 'too_complicated', 'missing_feature', 'performance', 'bugs',
@@ -82,6 +86,7 @@ async function recordPing(env, body) {
   if (!installId) return; // no id → nothing to count
 
   const date = new Date().toISOString().slice(0, 10); // server-side UTC date
+  const product = PRODUCTS.has(body.product) ? body.product : 'cooldesk';
   const os = clamp(body.os, 16);
   const appVersion = clamp(body.app_version, 32);
   const installSource = clamp(body.install_source, 32);
@@ -98,10 +103,11 @@ async function recordPing(env, body) {
 
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO pings (install_id, date, os, app_version, install_source, channel, locale,
+      `INSERT INTO pings (install_id, date, product, os, app_version, install_source, channel, locale,
                           spotlight_opens, active_minutes, ping_failures, pings, ui_seen, first_run)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
        ON CONFLICT(install_id, date) DO UPDATE SET
+         product = excluded.product,
          os = excluded.os,
          app_version = excluded.app_version,
          install_source = excluded.install_source,
@@ -113,7 +119,7 @@ async function recordPing(env, body) {
          pings = pings.pings + 1,
          ui_seen = MAX(pings.ui_seen, excluded.ui_seen),
          first_run = MAX(pings.first_run, excluded.first_run)`
-    ).bind(installId, date, os, appVersion, installSource, channel, locale,
+    ).bind(installId, date, product, os, appVersion, installSource, channel, locale,
       opens, activeMinutes, failures, uiSeen, firstRun),
   ];
 

@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-sunset-horizon input, 
-.bg-sunset-horizon select, 
-.bg-sunset-horizon textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) input, 
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) select, 
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) textarea {
   background: rgba(249, 115, 22, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-sunset-horizon input:focus, 
-.bg-sunset-horizon select:focus, 
-.bg-sunset-horizon textarea:focus {
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) input:where(:focus), 
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) select:where(:focus), 
+:is(html:where(.bg-sunset-horizon), html :where(.bg-sunset-horizon)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.1);
 }
 
 /* Navigation styles */

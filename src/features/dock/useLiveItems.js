@@ -19,7 +19,7 @@ export const isBlankTab = (url = '') => {
  * the Tabs page's Active Apps; open tabs are deduped by URL. Running apps are
  * only subscribed while `enabled`.
  */
-export function useLiveItems(enabled = true) {
+export function useLiveItems(enabled = true, { groupCoolDeskWindows = false } = {}) {
   const [activity, setActivity] = useState(null);
   useEffect(() => workspaceActivityService.subscribe(setActivity), []);
 
@@ -31,7 +31,13 @@ export function useLiveItems(enabled = true) {
       const seen = new Set();
       const apps = filterUserApps(enrichRunningAppsWithIcons(runningApps, installedApps))
         .filter((a) => {
-          const k = (a.path || a.name || '').toLowerCase();
+          // Helper executables and extra windows can report different paths
+          // inside the same macOS app bundle.
+          const executable = a.path || '';
+          const bundle = groupCoolDeskWindows
+            ? executable.match(/(?:^|\/)([^/]+\.app)(?:\/|$)/i)?.[1]
+            : null;
+          const k = (bundle || executable || a.name || '').toLowerCase();
           if (!k || seen.has(k)) return false;
           seen.add(k);
           return true;
@@ -39,15 +45,21 @@ export function useLiveItems(enabled = true) {
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       setLiveApps(apps);
     });
-  }, [enabled]);
+  }, [enabled, groupCoolDeskWindows]);
 
   // CoolDesk's own full app leads the running apps in the desktop app (see
   // mainWindowItem.js) — the scanned list never includes CoolDesk.
   // One entry per full-app window (New Window adds more).
   const appWindows = useAppWindows();
   const apps = useMemo(
-    () => (isDesktopApp ? [...windowItems(appWindows), ...liveApps] : liveApps),
-    [liveApps, appWindows]
+    () => {
+      if (!isDesktopApp) return liveApps;
+      const windows = windowItems(appWindows);
+      if (!groupCoolDeskWindows) return [...windows, ...liveApps];
+      const main = windows.find(item => item.windowLabel === 'main') || windows[0];
+      return main ? [{ ...main, name: 'CoolDesk', title: 'CoolDesk' }, ...liveApps] : liveApps;
+    },
+    [liveApps, appWindows, groupCoolDeskWindows]
   );
 
   const liveTabs = useMemo(() => {
@@ -81,6 +93,7 @@ export async function closeLiveItem(kind, item) {
       else if (window.electronAPI?.sendMessage) window.electronAPI.sendMessage(msg);
     } else if (kind === 'app' && (item.pid || item.hwnd) && window.electronAPI?.closeApp) {
       await window.electronAPI.closeApp(item.pid || 0, item.hwnd);
+      runningAppsService.suppressClosingApp?.(item);
     }
   } catch (err) {
     console.warn('[Active] close failed:', err);
@@ -90,7 +103,11 @@ export async function closeLiveItem(kind, item) {
     workspaceActivityService.openTabs = workspaceActivityService.openTabs.filter(t => t.url !== item.url);
     workspaceActivityService.notify();
   } else {
-    // A graceful quit returns once it's sent, not once the app is gone.
-    setTimeout(() => runningAppsService.fetchRunningApps?.(), 800);
+    // A graceful macOS quit returns once it is sent, not once Music / Activity
+    // Monitor has actually exited. Recheck a few times so the Active dock
+    // updates as soon as the process disappears without waiting for polling.
+    [450, 1500, 3200].forEach((delay) => {
+      setTimeout(() => runningAppsService.fetchRunningApps?.(), delay);
+    });
   }
 }

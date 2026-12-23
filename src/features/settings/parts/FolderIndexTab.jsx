@@ -99,11 +99,11 @@ export default function FolderIndexTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <div style={{
                 padding: 16,
-                background: 'rgba(59, 130, 246, 0.08)',
+                background: 'rgba(255, 255, 255, 0.08)',
                 borderRadius: 12,
-                border: '1px solid rgba(59, 130, 246, 0.15)',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
                 fontSize: 13,
-                color: 'rgba(255,255,255,0.7)',
+                color: 'var(--settings-muted, rgba(255,255,255,0.7))',
                 lineHeight: 1.6,
             }}>
                 Folder search normally only covers your home folder and well-known places
@@ -131,7 +131,7 @@ export default function FolderIndexTab() {
                     disabled={adding}
                     style={{
                         padding: '9px 16px', borderRadius: 10, border: 'none',
-                        background: 'linear-gradient(135deg, #3b82f6, #6366f1)',
+                        background: '#3f3f46',
                         color: '#fff', fontSize: 13, fontWeight: 500,
                         cursor: adding ? 'wait' : 'pointer', opacity: adding ? 0.7 : 1,
                         display: 'flex', alignItems: 'center', gap: 8,
@@ -145,8 +145,8 @@ export default function FolderIndexTab() {
                         onClick={handleReindexAll}
                         style={{
                             padding: '9px 14px', borderRadius: 10,
-                            border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)',
-                            color: '#fff', fontSize: 13, cursor: 'pointer',
+                            border: '1px solid var(--settings-line, rgba(255,255,255,0.12))', background: 'var(--settings-surface, rgba(255,255,255,0.04))',
+                            color: 'var(--settings-text, #fff)', fontSize: 13, cursor: 'pointer',
                             display: 'flex', alignItems: 'center', gap: 8,
                         }}
                     >
@@ -157,11 +157,11 @@ export default function FolderIndexTab() {
             </div>
 
             {loading ? (
-                <div style={{ textAlign: 'center', padding: 24, color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', padding: 24, color: 'var(--settings-muted, rgba(255,255,255,0.5))', fontSize: 13 }}>
                     Loading…
                 </div>
             ) : folders.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 32, color: 'rgba(255,255,255,0.4)' }}>
+                <div style={{ textAlign: 'center', padding: 32, color: 'var(--settings-muted, rgba(255,255,255,0.4))' }}>
                     <FontAwesomeIcon icon={faFolderOpen} style={{ fontSize: 36, marginBottom: 12, opacity: 0.4 }} />
                     <p style={{ margin: 0, fontSize: 13 }}>No folders linked yet.</p>
                 </div>
@@ -200,23 +200,23 @@ function FolderRow({ folder, reindexing, onReindex, onRemove, onSetOptions }) {
             padding: 14,
             background: folder.enabled ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.01)',
             borderRadius: 12,
-            border: '1px solid rgba(255,255,255,0.06)',
+            border: '1px solid var(--settings-line, rgba(255,255,255,0.06))',
             opacity: folder.enabled ? 1 : 0.55,
         }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{
                     width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-                    background: 'linear-gradient(135deg, #3b82f6, #6366f1)',
+                    background: '#3f3f46',
                     display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
                 }}>
                     <FontAwesomeIcon icon={faFolderOpen} />
                 </div>
 
                 <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#fff', wordBreak: 'break-all' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--settings-text, #fff)', wordBreak: 'break-all' }}>
                         {folder.path}
                     </div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: 'var(--settings-muted, rgba(255,255,255,0.45))', marginTop: 2 }}>
                         {folder.status
                             ? folder.status
                             : folder.last_indexed
@@ -242,8 +242,8 @@ function FolderRow({ folder, reindexing, onReindex, onRemove, onSetOptions }) {
                             placeholder="Exclude (comma-separated), e.g. logs, cache"
                             style={{
                                 flex: 1, minWidth: 180, padding: '6px 10px', borderRadius: 8,
-                                background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
-                                color: '#fff', fontSize: 12, outline: 'none',
+                                background: 'rgba(0,0,0,0.3)', border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                color: 'var(--settings-text, #fff)', fontSize: 12, outline: 'none',
                             }}
                         />
 
@@ -252,9 +252,9 @@ function FolderRow({ folder, reindexing, onReindex, onRemove, onSetOptions }) {
                             title="Also scan this folder for apps"
                             style={{
                                 padding: '6px 10px', borderRadius: 8,
-                                border: folder.include_apps ? '1px solid rgba(59,130,246,0.4)' : '1px solid rgba(255,255,255,0.1)',
-                                background: folder.include_apps ? 'rgba(59,130,246,0.15)' : 'rgba(0,0,0,0.3)',
-                                color: folder.include_apps ? '#93c5fd' : 'rgba(255,255,255,0.55)',
+                                border: folder.include_apps ? '1px solid rgba(255, 255, 255, 0.4)' : '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                background: folder.include_apps ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0,0,0,0.3)',
+                                color: folder.include_apps ? '#e4e4e7' : 'rgba(255,255,255,0.55)',
                                 fontSize: 12, cursor: 'pointer',
                                 display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap',
                             }}
@@ -271,12 +271,12 @@ function FolderRow({ folder, reindexing, onReindex, onRemove, onSetOptions }) {
                         title={folder.enabled ? 'Disable' : 'Enable'}
                         style={{
                             width: 40, height: 22, borderRadius: 11, border: 'none',
-                            background: folder.enabled ? '#3b82f6' : 'rgba(255,255,255,0.15)',
+                            background: folder.enabled ? 'rgba(244, 244, 245, 0.9)' : 'rgba(255,255,255,0.15)',
                             cursor: 'pointer', position: 'relative', transition: 'background 0.2s',
                         }}
                     >
                         <div style={{
-                            width: 16, height: 16, borderRadius: 8, background: '#fff',
+                            width: 16, height: 16, borderRadius: 8, background: folder.enabled ? '#18181b' : '#d4d4d8',
                             position: 'absolute', top: 3, left: folder.enabled ? 21 : 3,
                             transition: 'left 0.2s',
                         }} />
@@ -287,8 +287,8 @@ function FolderRow({ folder, reindexing, onReindex, onRemove, onSetOptions }) {
                             disabled={reindexing}
                             title="Reindex now"
                             style={{
-                                padding: '6px 8px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)',
-                                background: 'rgba(255,255,255,0.04)', color: '#fff',
+                                padding: '6px 8px', borderRadius: 8, border: '1px solid var(--settings-line, rgba(255,255,255,0.12))',
+                                background: 'var(--settings-surface, rgba(255,255,255,0.04))', color: 'var(--settings-text, #fff)',
                                 cursor: reindexing ? 'wait' : 'pointer', fontSize: 12,
                             }}
                         >

@@ -219,7 +219,7 @@ export default function TeamsTab() {
                 background: 'rgba(59, 130, 246, 0.05)',
                 border: '1px solid rgba(59, 130, 246, 0.2)'
             }}>
-                <h3 style={{ fontSize: 'var(--font-lg)', fontWeight: 600, margin: '0 0 12px 0', color: '#fff' }}>Your Profile</h3>
+                <h3 style={{ fontSize: 'var(--font-lg)', fontWeight: 600, margin: '0 0 12px 0', color: 'var(--settings-text, #fff)' }}>Your Profile</h3>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                     <div style={{ flex: 1 }}>
                         <label style={{ display: 'block', fontSize: 'var(--font-sm)', marginBottom: 4, opacity: 0.7 }}>Display Name</label>
@@ -232,12 +232,12 @@ export default function TeamsTab() {
                             maxLength={30}
                             style={{
                                 width: '100%', padding: '8px 12px', borderRadius: 8,
-                                background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)',
-                                color: '#fff', outline: 'none', fontSize: 'var(--font-base)'
+                                background: 'rgba(0,0,0,0.2)', border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                color: 'var(--settings-text, #fff)', outline: 'none', fontSize: 'var(--font-base)'
                             }}
                         />
                         {usernameError && <div style={{ color: '#f87171', fontSize: 'var(--font-sm)', marginTop: 4 }}>{usernameError}</div>}
-                        <div style={{ fontSize: 'var(--font-xs)', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
+                        <div style={{ fontSize: 'var(--font-xs)', color: 'var(--settings-muted, rgba(255,255,255,0.4))', marginTop: 4 }}>
                             This name will be shown to other team members
                         </div>
                     </div>
@@ -258,8 +258,8 @@ export default function TeamsTab() {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                    <h3 style={{ fontSize: 'var(--font-lg)', fontWeight: 600, margin: '0 0 4px 0', color: '#fff' }}>My Teams</h3>
-                    <p style={{ fontSize: 'var(--font-md)', color: 'rgba(255,255,255,0.5)', margin: 0 }}>
+                    <h3 style={{ fontSize: 'var(--font-lg)', fontWeight: 600, margin: '0 0 4px 0', color: 'var(--settings-text, #fff)' }}>My Teams</h3>
+                    <p style={{ fontSize: 'var(--font-md)', color: 'var(--settings-muted, rgba(255,255,255,0.5))', margin: 0 }}>
                         Join or create P2P sync groups. Data is encrypted with your secret.
                     </p>
                 </div>
@@ -294,8 +294,8 @@ export default function TeamsTab() {
                                 placeholder="e.g. Work Squad"
                                 style={{
                                     width: '100%', padding: '8px 12px', borderRadius: 8,
-                                    background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)',
-                                    color: '#fff', outline: 'none'
+                                    background: 'rgba(0,0,0,0.2)', border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                    color: 'var(--settings-text, #fff)', outline: 'none'
                                 }}
                             />
                         </div>
@@ -311,11 +311,11 @@ export default function TeamsTab() {
                                 placeholder="alpha bravo charlie delta"
                                 style={{
                                     width: '100%', padding: '8px 12px', borderRadius: 8,
-                                    background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.1)',
-                                    color: '#fff', outline: 'none', fontFamily: 'monospace'
+                                    background: 'rgba(0,0,0,0.2)', border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                    color: 'var(--settings-text, #fff)', outline: 'none', fontFamily: 'monospace'
                                 }}
                             />
-                            <div style={{ fontSize: 'var(--font-xs)', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
+                            <div style={{ fontSize: 'var(--font-xs)', color: 'var(--settings-muted, rgba(255,255,255,0.4))', marginTop: 4 }}>
                                 This phrase generates the encryption keys. Share it securely with your team.
                             </div>
                         </div>
@@ -330,19 +330,19 @@ export default function TeamsTab() {
                                 Connect
                             </button>
                             <button type="button" onClick={() => setIsCreating(false)} style={{
-                                padding: '8px 16px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)',
-                                background: 'transparent', color: '#fff', cursor: 'pointer'
+                                padding: '8px 16px', borderRadius: 8, border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                background: 'transparent', color: 'var(--settings-text, #fff)', cursor: 'pointer'
                             }}>
                                 Cancel
                             </button>
                         </div>
 
-                        <div style={{ position: 'relative', marginTop: 8, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                        <div style={{ position: 'relative', marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--settings-line, rgba(255,255,255,0.1))' }}>
                             <label style={{
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                                 width: '100%', padding: '8px', borderRadius: 8,
                                 border: '1px dashed rgba(255,255,255,0.2)',
-                                background: 'rgba(255,255,255,0.02)', color: '#94a3b8',
+                                background: 'var(--settings-surface, rgba(255,255,255,0.02))', color: '#94a3b8',
                                 fontSize: 'var(--font-sm)', cursor: 'pointer', transition: 'all 0.2s'
                             }}
                                 onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#fff'; }}
@@ -390,7 +390,7 @@ export default function TeamsTab() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {teams.length === 0 && !isCreating && (
-                    <div style={{ padding: 32, textAlign: 'center', color: 'rgba(255,255,255,0.3)', fontStyle: 'italic' }}>
+                    <div style={{ padding: 32, textAlign: 'center', color: 'var(--settings-muted, rgba(255,255,255,0.3))', fontStyle: 'italic' }}>
                         No teams connected yet.
                     </div>
                 )}
@@ -414,7 +414,7 @@ export default function TeamsTab() {
                                         width: 32, height: 32, borderRadius: 8,
                                         background: activeTeamId === team.id ? '#3b82f6' : 'rgba(255,255,255,0.1)',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        color: '#fff'
+                                        color: 'var(--settings-text, #fff)'
                                     }}>
                                         <FontAwesomeIcon icon={faUsers} size="sm" />
                                     </div>
@@ -431,9 +431,9 @@ export default function TeamsTab() {
                                         onClick={() => toggleTeamExpansion(team.id)}
                                         style={{
                                             padding: '4px 8px', borderRadius: 6,
-                                            background: 'rgba(255,255,255,0.05)',
-                                            border: '1px solid rgba(255,255,255,0.1)',
-                                            color: '#fff', cursor: 'pointer',
+                                            background: 'var(--settings-hover, rgba(255,255,255,0.05))',
+                                            border: '1px solid var(--settings-line, rgba(255,255,255,0.1))',
+                                            color: 'var(--settings-text, #fff)', cursor: 'pointer',
                                             display: 'flex', alignItems: 'center', gap: 6,
                                             fontSize: 'var(--font-xs)'
                                         }}
@@ -484,7 +484,7 @@ export default function TeamsTab() {
                             {isExpanded && (
                                 <div style={{
                                     padding: '0 16px 16px 16px',
-                                    borderTop: '1px solid rgba(255,255,255,0.05)'
+                                    borderTop: '1px solid var(--settings-line, rgba(255,255,255,0.05))'
                                 }}>
                                     <div style={{ fontSize: 'var(--font-sm)', fontWeight: 600, marginTop: 12, marginBottom: 8, opacity: 0.7 }}>
                                         Team Members
@@ -493,7 +493,7 @@ export default function TeamsTab() {
                                         <div style={{
                                             padding: 16,
                                             textAlign: 'center',
-                                            color: 'rgba(255,255,255,0.3)',
+                                            color: 'var(--settings-muted, rgba(255,255,255,0.3))',
                                             fontSize: 'var(--font-sm)',
                                             fontStyle: 'italic'
                                         }}>
@@ -521,7 +521,7 @@ export default function TeamsTab() {
                                                         justifyContent: 'center',
                                                         fontSize: 'var(--font-xs)',
                                                         fontWeight: 600,
-                                                        color: '#fff'
+                                                        color: 'var(--settings-text, #fff)'
                                                     }}>
                                                         {member.name.charAt(0).toUpperCase()}
                                                     </div>

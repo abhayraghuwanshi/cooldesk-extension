@@ -33,7 +33,7 @@ function labelOf(a) {
         return { label: a.name || baseName(a.path), meta: a.appType || 'app' };
     }
     if (a.type === 'add_project_resource' || a.type === 'remove_project_resource') {
-        return { label: a.name || a.url || baseName(a.path), meta: a.scope === 'shared' ? 'project · shared' : 'project · personal' };
+        return { label: a.name || a.url || baseName(a.path), meta: a.scope === 'shared' ? 'space · shared' : 'space · personal' };
     }
     return { label: a.type, meta: '' };
 }

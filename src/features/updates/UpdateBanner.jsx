@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import './UpdateBanner.css';
 import { useUpdateAvailable } from './useUpdateAvailable';
 import { installUpdate, openReleaseNotes } from '../../services/updateService';
+import { APP_NAME } from '../../shared/appName';
 
 /**
  * Detection-only update notice, shown once at the top of the app.
@@ -20,7 +21,7 @@ export function UpdateBanner() {
   return (
     <div className="update-banner" role="status">
       <span className="update-banner__text">
-        CoolDesk <strong>{info.latest}</strong> is available — you have {info.current}.
+        {APP_NAME} <strong>{info.latest}</strong> is available — you have {info.current}.
       </span>
       <div className="update-banner__actions">
         <button

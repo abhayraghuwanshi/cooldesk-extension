@@ -32,7 +32,7 @@
       background: #000 !important;
     }
 
-    body.wallpaper-enabled::before {
+    .popup-wrap.wallpaper-enabled::before {
       content: "";
       position: fixed;
       top: 0;
@@ -49,12 +49,11 @@
       background-position: center, center;
       filter: saturate(1.1) contrast(1.04);
       opacity: var(--wallpaper-opacity, 0.3);
-      z-index: -2;
+      z-index: -1;
       pointer-events: none;
     }
   </style>
   <style>
-    .popup-wrap.wallpaper-enabled,
     body.wallpaper-enabled .cooldesk-container {
       background: transparent !important;
       box-shadow: none !important;

@@ -39,6 +39,8 @@ dist-ssr
 
 # Tauri
 src-tauri/target/
+# Built by scripts/build-ffmpeg.sh; README-ffmpeg.md next to it is committed.
+src-tauri/binaries/ffmpeg-*
 src-tauri/gen/
 src-tauri/Wix/
 
@@ -76,3 +78,10 @@ sidecar/models/
 /docs/DEPLOY.md
 /docs/release-notes-v*.md
 /docs/screenshots/*.png
+
+# Screen recordings (too large for GitHub)
+Recording_*.mp4
+
+# Apple signing material (certificate bundles, signing requests): never committed
+*.p12
+*.certSigningRequest

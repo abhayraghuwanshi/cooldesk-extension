@@ -79,20 +79,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-crimson-fire input, 
-.bg-crimson-fire select, 
-.bg-crimson-fire textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) input, 
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) select, 
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) textarea {
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-crimson-fire input:focus, 
-.bg-crimson-fire select:focus, 
-.bg-crimson-fire textarea:focus {
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) input:where(:focus), 
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) select:where(:focus), 
+:is(html:where(.bg-crimson-fire), html :where(.bg-crimson-fire)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1);
 }
 
 /* Navigation styles */

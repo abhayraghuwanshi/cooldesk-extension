@@ -69,16 +69,48 @@ export const OPENED_AS_NEW_WINDOW = (() => {
     params.delete('newWindow');
     const q = params.toString();
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`);
+    forgetLeftBehind();
     return true;
   } catch {
     return false;
   }
 })();
 
+/**
+ * A label is reused once its window closes (the next New Window takes the
+ * lowest free `main-N`), so drop everything the earlier `main-N` kept: every
+ * per-window key (windowKey: its tabs, its board with the Later shelf and
+ * where its sessions sat, its spaces) and the name it was given. Clearing
+ * only the tabs, as before, left the rest to show up in the new window.
+ */
+function forgetLeftBehind() {
+  if (!isExtraAppWindow()) return;
+  try {
+    const suffix = `.${LABEL}`;
+    const stale = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('cooldesk.') && key.endsWith(suffix)) stale.push(key);
+    }
+    stale.forEach(key => localStorage.removeItem(key));
+    const names = JSON.parse(localStorage.getItem('cooldesk.window.names') || 'null');
+    if (names && LABEL in names) {
+      delete names[LABEL];
+      localStorage.setItem('cooldesk.window.names', JSON.stringify(names));
+    }
+  } catch { /* storage unavailable: nothing to inherit either */ }
+}
+
 /** Open another full CoolDesk window on the screen under the cursor. */
 export async function openNewAppWindow() {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke('open_new_window');
+}
+
+/** Open a CoolDesk browser page in its own native app window. */
+export async function openBrowserWindow(url = null) {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke('open_browser_window', { url });
 }
 
 const SURFACE = (() => {

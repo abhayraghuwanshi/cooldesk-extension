@@ -1,11 +1,13 @@
 -- CoolDesk anonymous analytics — D1 schema (fresh database).
--- An existing database gets the same shape from migrations/0002_usage_v2.sql.
+-- An existing database gets the same shape from migrations/0002_usage_v2.sql
+-- and 0003_product.sql.
 -- One row per install per day; re-pings the same day UPSERT the row and add to
 -- its counters. No IPs, no queries, no URLs, no personal data.
 
 CREATE TABLE IF NOT EXISTS pings (
   install_id      TEXT NOT NULL,
   date            TEXT NOT NULL,           -- YYYY-MM-DD (UTC, set server-side)
+  product         TEXT NOT NULL DEFAULT 'cooldesk', -- cooldesk | kaze-browser | sidebar | dock | spotlight
   os              TEXT,                    -- windows | macos | linux
   app_version     TEXT,
   install_source  TEXT,                    -- winget | direct | msi | legacy | dmg | linux | unknown

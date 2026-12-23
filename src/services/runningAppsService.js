@@ -18,10 +18,14 @@ class RunningAppsService {
             lastRunningFetch: 0,
             installedAppsLoaded: false
         };
+        // A graceful app quit is asynchronous on macOS. Hold close-requested
+        // entries out of the UI briefly so the Dock responds to the click at
+        // once, then let the next real scan reconcile the final OS state.
+        this.closingApps = new Map();
 
         // Running apps cache - short TTL since they change frequently
         this.RUNNING_CACHE_TTL_MS = 3000; // 3 seconds
-        this.POLL_INTERVAL_MS = 15000; // 15 seconds between polls
+        this.POLL_INTERVAL_MS = 5000; // Keep the Dock's Active view responsive.
 
         this.subscribers = new Set();
         this.pollInterval = null;
@@ -161,6 +165,26 @@ class RunningAppsService {
         return [...byPid.values()];
     }
 
+    appKey(app) {
+        return app?.pid ? `pid:${app.pid}` : `path:${String(app?.path || app?.name || '').toLowerCase()}`;
+    }
+
+    omitClosingApps(apps) {
+        const now = Date.now();
+        for (const [key, until] of this.closingApps) {
+            if (until <= now) this.closingApps.delete(key);
+        }
+        return (apps || []).filter(app => !this.closingApps.has(this.appKey(app)));
+    }
+
+    suppressClosingApp(app, durationMs = 8000) {
+        const key = this.appKey(app);
+        if (!key || key === 'path:') return;
+        this.closingApps.set(key, Date.now() + durationMs);
+        this.cache.runningApps = this.cache.runningApps.filter(item => this.appKey(item) !== key);
+        this.notifySubscribers();
+    }
+
     /**
      * Fetch only running apps (used during polling)
      */
@@ -173,7 +197,7 @@ class RunningAppsService {
         try {
             const runningApps = await window.electronAPI.getRunningApps();
             this.cache.runningApps = Array.isArray(runningApps)
-                ? runningApps.filter(a => a.isRunning === true)
+                ? this.omitClosingApps(runningApps.filter(a => a.isRunning === true))
                 : [];
             this.cache.lastRunningFetch = Date.now();
             this.notifySubscribers();
@@ -228,7 +252,7 @@ class RunningAppsService {
 
                 // Update cache — filter to running only, preserve per-HWND entries for multi-window apps
                 this.cache.runningApps = Array.isArray(runningApps)
-                    ? runningApps.filter(a => a.isRunning === true)
+                    ? this.omitClosingApps(runningApps.filter(a => a.isRunning === true))
                     : [];
                 const newInstalledApps = Array.isArray(installedApps) ? installedApps : [];
 

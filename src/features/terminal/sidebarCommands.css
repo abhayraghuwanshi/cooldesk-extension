@@ -1,0 +1,461 @@
+/* Commands list (SidebarCommands.jsx), used by the dock sidebar's Servers
+   view and Browse's Project commands tab. Operate-mode UI: one row anatomy
+   (32px, label left, muted meta right, actions on hover), one group-heading
+   style, no cards. Colours are derived from the surface's own text colour so
+   they stay neutral grey in both themes (the stock --bv-dim is slate blue). */
+
+.sc {
+  --sc-text: var(--bv-text, #ececec);
+  --sc-dim: color-mix(in srgb, var(--sc-text) 58%, transparent);
+  --sc-faint: color-mix(in srgb, var(--sc-text) 40%, transparent);
+  --sc-hover: color-mix(in srgb, var(--sc-text) 8%, transparent);
+  --sc-field: color-mix(in srgb, var(--sc-text) 5%, transparent);
+  --sc-line: color-mix(in srgb, var(--sc-text) 12%, transparent);
+  --sc-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  color: var(--sc-text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* Header: where you are, then the filter. */
+.sc-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+.sc .sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-width: 0;
+  max-width: 55%;
+  height: 30px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sc-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.sc .sc-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc .sc-chip svg { flex: none; color: var(--sc-dim); font-size: 11px; }
+.sc .sc-chip .sc-chip-arrow { font-size: 8px; }
+.sc .sc-chip:hover, .sc .sc-chip[aria-expanded="true"] { background: var(--sc-hover); }
+.sc .sc-chip:focus-visible { outline: 2px solid var(--sc-dim); outline-offset: 1px; }
+
+/* Theme classes tint every input; this field stays neutral. */
+.sc input.sc-filter {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--sc-field);
+  box-shadow: none;
+  color: var(--sc-text);
+  font: inherit;
+  font-size: 12.5px;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+.sc input.sc-filter::placeholder { color: var(--sc-faint); }
+.sc input.sc-filter::-webkit-search-cancel-button { display: none; }
+.sc input.sc-filter:focus { outline: none; border-color: var(--sc-line); background: transparent; box-shadow: none; }
+
+.sc-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sc-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+/* Group heading: small, quiet, a count beside it. */
+.sc .sc-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--sc-dim);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: start;
+}
+.sc-count { color: var(--sc-faint); font-variant-numeric: tabular-nums; }
+.sc .sc-group-head.is-toggle { width: 100%; border-radius: 6px; cursor: pointer; }
+.sc .sc-group-head.is-toggle:hover { color: var(--sc-text); }
+.sc .sc-group-head.is-toggle:focus-visible { outline: 2px solid var(--sc-dim); outline-offset: -2px; }
+.sc-group-arrow { margin-inline-start: auto; font-size: 8px; transition: transform 140ms ease-out; }
+.sc-group-head[aria-expanded="true"] .sc-group-arrow { transform: rotate(180deg); }
+.sc .sc-head-act { margin-inline-start: auto; width: 22px; height: 22px; font-size: 10px; }
+
+.sc-list { margin: 0; padding: 0; list-style: none; }
+
+.sc-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background-color 120ms ease-out;
+}
+.sc-row:hover, .sc-row:focus-within { background: var(--sc-hover); }
+
+.sc .sc-run {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.sc .sc-run:disabled { cursor: default; }
+.sc .sc-run:focus-visible { outline: 2px solid var(--sc-dim); outline-offset: -2px; }
+
+.sc-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-label.is-code { font-family: var(--sc-mono); font-size: 12px; letter-spacing: -0.01em; }
+.sc-meta {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sc-faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sc-row.is-busy .sc-meta { color: var(--sc-text); }
+
+.sc-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #3fb950; }
+.sc .sc-port { color: var(--sc-dim); font-family: var(--sc-mono); font-size: 11.5px; }
+
+/* Actions take the meta's place on hover/focus, so rows never reflow. */
+.sc-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+.sc-row:is(:hover, :focus-within) .sc-actions { opacity: 1; pointer-events: auto; }
+.sc-row:has(.sc-actions):is(:hover, :focus-within):not(.is-busy) .sc-meta { visibility: hidden; }
+.sc-row:has(.sc-actions):is(:hover, :focus-within) .sc-label { padding-inline-end: 56px; }
+
+.sc .sc-act {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--sc-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+.sc .sc-act:hover { background: var(--sc-hover); color: var(--sc-text); }
+.sc .sc-act:focus-visible { outline: 2px solid var(--sc-dim); }
+.sc .sc-act.is-on { color: var(--sc-text); }
+.sc .sc-act:disabled { opacity: .5; cursor: default; }
+
+.sc .sc-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--sc-dim);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.sc .sc-add svg { width: 10px; font-size: 10px; color: var(--sc-faint); }
+.sc .sc-add:hover { background: var(--sc-hover); color: var(--sc-text); }
+.sc .sc-add:focus-visible { outline: 2px solid var(--sc-dim); outline-offset: -2px; }
+
+.sc input.sc-add-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--sc-line);
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sc-text);
+  font-family: var(--sc-mono);
+  font-size: 12px;
+}
+.sc input.sc-add-input::placeholder { color: var(--sc-faint); font-family: inherit; }
+.sc input.sc-add-input:focus { outline: none; border-color: var(--sc-dim); }
+
+.sc-note { margin: 0; padding: 0 8px; color: var(--sc-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sc .sc-chip, .sc-row, .sc-actions, .sc-group-arrow, .sc input.sc-filter { transition: none; }
+}
+
+/* Project commands tab: one centred column, same list as the sidebar,
+   with the run history as the last, folded group. */
+.sc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 600px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 20px 16px 32px;
+  box-sizing: border-box;
+  overflow: auto;
+  color: var(--bv-text);
+  font-size: 13px;
+}
+.sc-panel > .project-history-disclosure {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.sc-panel > .project-history-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: color-mix(in srgb, var(--bv-text) 58%, transparent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sc-panel > .project-history-disclosure > summary strong { font-weight: 500; }
+.sc-panel > .project-history-disclosure > summary svg { margin-inline-start: auto; font-size: 8px; }
+.sc-panel > .project-history-disclosure > summary:hover { color: var(--bv-text); }
+
+/* Commands beside Performance. Wide: two columns that scroll on their own.
+   Narrow: Performance follows the commands in one scrolling column. */
+.sc-split {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container: sc-split / size;
+}
+.sc-split-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Tab header: the project is the subject (the lead), its live load beside it. */
+.pw-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: 1216px;
+  margin: 0 auto;
+  padding: 18px 16px 14px;
+  box-sizing: border-box;
+  border-bottom: 1px solid color-mix(in srgb, var(--bv-text) 8%, transparent);
+  color: var(--bv-text);
+}
+.pw-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.pw-vitals {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--bv-text) 72%, transparent);
+}
+.pw-vitals.is-dim, .pw-stat.is-dim { color: color-mix(in srgb, var(--bv-text) 45%, transparent); }
+.pw-stat b { font-weight: 650; color: var(--bv-text); }
+.pw-stat.is-warn b { color: #e0a84a; }
+.pw-stat.is-high b { color: #ef6b5b; }
+.sc-split-inner > .sc-panel { height: auto; overflow: visible; flex: none; }
+.sc-perf {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+  max-width: 600px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 8px 16px 32px;
+  box-sizing: border-box;
+}
+.sc-perf-title {
+  margin: 0 0 6px;
+  padding: 0 8px;
+  color: color-mix(in srgb, var(--bv-text) 58%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* The embedded page drops its own column, padding and scroll. */
+.sc-perf .perf-page { max-width: none; margin: 0; padding: 0; overflow: visible; flex: none; }
+
+@container sc-split (min-width: 980px) {
+  .sc-split-inner.has-perf {
+    display: grid;
+    grid-template-columns: minmax(0, 520px) minmax(0, 640px);
+    justify-content: center;
+    gap: 40px;
+    overflow: hidden;
+    padding: 4px 16px 0;
+    max-width: 1216px;
+    margin-inline: auto;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sc-split-inner.has-perf > .sc-panel,
+  .sc-split-inner.has-perf > .sc-perf {
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    max-width: none;
+    margin: 0;
+  }
+  .sc-split-inner.has-perf > .sc-panel { padding-inline: 0; }
+  .sc-split-inner.has-perf > .sc-perf { padding: 14px 0 32px; }
+  .sc-split-inner.has-perf .sc-perf-title { padding-top: 7px; margin-bottom: 14px; }
+}
+
+/* Project list beside the commands (Project commands tab). Hidden until the
+   tab is wide enough; below that the folder chip's menu does the same job. */
+.sc-frame { min-width: 0; }
+.sc-rail { display: none; }
+
+.sc-rail .sc-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin: 12px 0 2px;
+  padding: 0 8px;
+  color: color-mix(in srgb, var(--bv-text) 58%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.sc-rail .sc-group-head .sc-count { color: color-mix(in srgb, var(--bv-text) 40%, transparent); font-variant-numeric: tabular-nums; }
+.sc-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: color-mix(in srgb, var(--bv-text) 72%, transparent);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.sc-rail-item svg { flex: none; width: 12px; font-size: 11px; color: color-mix(in srgb, var(--bv-text) 40%, transparent); }
+.sc-rail-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-rail-item .sc-count { color: color-mix(in srgb, var(--bv-text) 40%, transparent); font-size: 11.5px; }
+.sc-rail-item:hover { background: color-mix(in srgb, var(--bv-text) 8%, transparent); color: var(--bv-text); }
+.sc-rail-item[aria-current="true"] { background: color-mix(in srgb, var(--bv-text) 10%, transparent); color: var(--bv-text); font-weight: 600; }
+.sc-rail-item[aria-current="true"] svg { color: var(--bv-text); }
+.sc-rail-item:focus-visible { outline: 2px solid color-mix(in srgb, var(--bv-text) 58%, transparent); outline-offset: -2px; }
+.sc-rail-item.is-quiet { color: color-mix(in srgb, var(--bv-text) 50%, transparent); }
+
+@container sc-split (min-width: 1180px) {
+  .sc-split-inner.has-perf { grid-template-columns: minmax(0, 720px) minmax(0, 600px); }
+  .sc-frame.has-rail {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .sc-frame.has-rail > .sc-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    position: sticky;
+    top: 0;
+  }
+  .sc-frame.has-rail .sc-chip { display: none; }
+}
+
+/* Project performance (ProjectPerformance.jsx): same rows as the commands,
+   with two right-aligned number columns. Amber / red only flag a problem. */
+.pp { gap: 12px; }
+.pp .is-warn { color: #e0a84a; }
+.pp .is-high { color: #ef6b5b; }
+.pp-summary { display: grid; gap: 6px; margin: 0; padding: 0 8px 4px; }
+.pp-summary > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.pp-summary dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-dim); font-size: 12px; }
+.pp-summary dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-variant-numeric: tabular-nums; }
+.pp-summary strong { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.pp-summary dd > span { color: var(--sc-dim); font-size: 12px; }
+.pp-machine dd > span { color: var(--sc-faint); }
+
+.pp-cols, .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 76px 30px; align-items: center; column-gap: 8px; }
+.pp-cols { padding: 0 8px; color: var(--sc-faint); font-size: 11px; }
+.pp-cols > span:nth-child(2), .pp-cols > span:nth-child(3) { text-align: end; }
+.pp-row { min-height: 36px; padding: 0 0 0 8px; }
+.pp-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-block: 3px; }
+.pp-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sc-faint); font-size: 11px; }
+.pp-num { text-align: end; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sc-dim); }
+.pp-act { display: flex; justify-content: center; }
+.pp-act .sc-act { opacity: 0; transition: opacity 120ms ease-out; }
+.pp-row:is(:hover, :focus-within) .pp-act .sc-act { opacity: 1; }
+.pp-unit { margin: 0; padding: 0 8px; color: var(--sc-faint); font-size: 11px; }
+
+/* Show more / Show less under a capped group (a workspace's Commands). */
+.sc .sc-more { color: var(--sc-dim); }
+.sc .sc-more:hover { color: var(--sc-text); }
+.sc .sc-more-arrow { font-size: 9px; }

@@ -45,6 +45,7 @@ export function filterUserApps(apps) {
     // Skip cooldesk app itself
     const isCoolDesk = appName.includes('cooldesk') ||
       appName.includes('cool-desk') ||
+      appName === 'cooldock' ||
       appName.includes('tauri') ||
       appName.includes('webview') ||
       appName.includes('wry');

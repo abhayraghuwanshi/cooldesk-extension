@@ -2,6 +2,23 @@
 
 All notable changes to CoolDesk (desktop app + Chrome extension) are documented here.
 
+## [3.0.0] — Unreleased
+
+### Changed
+- **CoolDesk is now the sidebar, the dock and Spotlight.** Turn on either the sidebar, the dock or both; Spotlight is always a shortcut away.
+- **One Settings window**, with your workspaces on its Home page and the options for the sidebar, the dock and Spotlight in one place.
+
+### Added
+- **Choose what Spotlight shows** before you type, or keep only the search field.
+- **Folders open with motion.** A folder unfolds from its row, and going back returns you to the one you left, still selected. Reduce Motion is respected.
+- **Link groups in the sidebar have their own colors.**
+
+### Fixed
+- **Code previews no longer run under the line numbers** when you scroll sideways.
+
+### Removed
+- **The in-app browser.** It's now a separate app, [Kaze Browser](https://kazekit.com/apps). CoolDesk opens links in your usual browser.
+
 ## [2.0.22] — 2026-11-17
 
 ### Added

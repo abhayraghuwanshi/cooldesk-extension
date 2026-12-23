@@ -6,7 +6,7 @@ import { ResultItem } from './ResultItem';
 // Same rich-text editor WorkspaceContextPanel.jsx uses for notes — reused
 // here rather than a second, plain-text editor, so a note edited from either
 // place round-trips through the exact same HTML shape.
-const TiptapEditor = lazy(() => import('../../../faces/workspace/parts/editor/TiptapEditor'));
+const TiptapEditor = lazy(() => import('../../../modules/workspace/parts/editor/TiptapEditor'));
 
 // /edit-workspace — typing an existing workspace's own name opens it here:
 // items as removable chips (search the main box to add more, same

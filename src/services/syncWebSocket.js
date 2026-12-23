@@ -6,8 +6,10 @@
 import { getWebSocketUrl, isHostSyncEnabled, getDeviceId, detectBrowser, browsersMatch } from './syncConfig';
 import { jumpKeyOf, markJumpHandled, wasJumpRecentlyHandled } from './jumpGuard';
 
-class SyncWebSocket {
-    constructor() {
+export class SyncWebSocket {
+    constructor({ url, tabsOnly = false } = {}) {
+        this.url = url;
+        this.tabsOnly = tabsOnly;
         this.ws = null;
         this.reconnectAttempts = 0;
         this.maxReconnectAttempts = 1000000; // Practically endless retries
@@ -42,7 +44,7 @@ class SyncWebSocket {
         }
 
         this.isConnecting = true;
-        const wsUrl = url || getWebSocketUrl();
+        const wsUrl = url || this.url || getWebSocketUrl();
 
         this.connectionPromise = new Promise((resolve) => {
             try {
@@ -92,8 +94,13 @@ class SyncWebSocket {
                     }
                 };
 
+                const socket = this.ws;
                 this.ws.onclose = (event) => {
                     clearTimeout(connectionTimeout);
+                    if (this.ws !== socket) {
+                        resolve(false);
+                        return;
+                    }
                     if (this.keepAliveInterval) clearInterval(this.keepAliveInterval);
                     console.log('[SyncWS] Disconnected:', event.code, event.reason);
                     this.isConnecting = false;
@@ -127,6 +134,7 @@ class SyncWebSocket {
      */
     handleMessage(data) {
         const { type, payload, timestamp, clientId } = data;
+        if (this.tabsOnly && !['request-tabs', 'jump-to-tab', 'close-tab', 'native-focus-done'].includes(type)) return;
 
         // Capture clientId from server's welcome/sync-state message
         if (clientId && !clientId.startsWith('exclude:') && !this.clientId) {
@@ -187,6 +195,9 @@ class SyncWebSocket {
                 break;
             case 'tabs-updated':
                 this.emit('tabs', payload);
+                break;
+            case 'request-tabs':
+                this.emit('request-tabs', payload);
                 break;
             case 'cooldesk-updated':
                 // The CoolDesk plugin wrote a project's .cooldesk/ folder. Carries
@@ -589,13 +600,15 @@ class SyncWebSocket {
         if (this.reconnectAttempts % 10 === 0 || this.reconnectAttempts < 5) {
             console.log(`[SyncWS] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
         }
-        setTimeout(() => this.connect(), delay);
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = setTimeout(() => this.connect(), delay);
     }
 
     /**
      * Disconnect from server
      */
     disconnect() {
+        clearTimeout(this.reconnectTimer);
         if (this.ws) {
             this.ws.close();
             this.ws = null;

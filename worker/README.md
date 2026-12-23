@@ -155,3 +155,24 @@ winget *download* counts: the release publishes a byte-identical
 `CoolDesk_<v>_x64-setup-winget.exe` that only the winget manifest points at,
 so its GitHub download count is winget installs/upgrades and the plain
 `-setup.exe` counts direct downloads.
+
+## Product column and browser counters (Kaze Browser)
+
+Pings now say which app sent them (`product`: `cooldesk`, `kaze-browser`, or a
+standalone surface), and the feature list gains browser counters
+(`tab_opened`, `page_load`, `web_search`, `board_view`, `download`,
+`history_import`, `mcp_opened`; counts only, never which page or what was
+searched). Migrate first, then deploy, then ship the app:
+
+```bash
+wrangler d1 execute cooldesk-analytics --remote --file=migrations/0003_product.sql
+wrangler deploy
+```
+
+Kaze Browser on its own, per day:
+
+```bash
+wrangler d1 execute cooldesk-analytics --remote --command \
+  "SELECT date, COUNT(*) installs, SUM(active_minutes) minutes FROM pings
+   WHERE product = 'kaze-browser' GROUP BY date ORDER BY date DESC LIMIT 14"
+```

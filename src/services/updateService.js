@@ -81,8 +81,28 @@ export function subscribeUpdate(fn) {
   return () => listeners.delete(fn);
 }
 
+// Kaze Browser's own channel: the bundled updater reads
+// get.kazekit.com/browser/update.json (tauri.browser.conf.json) and installs
+// with the same install_native_update as CoolDesk.
+const KAZE_RELEASES_URL = 'https://kazekit.com/apps';
+
+async function checkOwnChannel() {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const found = await invoke('check_native_update');
+  if (!found) return null;
+  return { current: found.current, latest: found.latest, notesUrl: KAZE_RELEASES_URL, target: 'desktop' };
+}
+
 async function checkDesktop() {
+  const surface = import.meta.env.VITE_STANDALONE_SURFACE;
+  if (surface === 'browser') {
+    // The heartbeat still goes out; its CoolDesk version answer doesn't apply.
+    await checkUpdateWithPing().catch(() => {});
+    return checkOwnChannel();
+  }
   const result = await checkUpdateWithPing();
+  // The other standalone installers have no update channel yet.
+  if (['sidebar', 'dock'].includes(surface)) return null;
   if (!result?.has_update) return null;
   return {
     current: result.current,

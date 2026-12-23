@@ -78,13 +78,13 @@ export const CUSTOM_WIDGET_PROMPT = `Build me a self-contained widget for my Coo
 Hard rules:
 - Fully self-contained: inline all CSS and JS. No external scripts, stylesheets, fonts, images or imports.
 - Root layout: html,body{margin:0;height:100%} and one <main class="widget"> with height:100vh; box-sizing:border-box; padding:14px 16px; overflow:hidden; display:flex; flex-direction:column; gap:10px.
-- Theme: the host sets <html data-theme="dark"> or "light". Use these tokens and support both:
+- The host supplies live template variables. Inherit --fg, --muted, --faint, --card, --accent, --sans, --radius, --good and --bad. Keep html, body and main transparent. Never hardcode a widget palette or copy colors into scripts. Use these fallback defaults for standalone previews only:
   :root{--bg:#0b0b0e;--fg:#fafafa;--muted:rgba(255,255,255,.45);--faint:rgba(255,255,255,.14);--card:rgba(255,255,255,.05);--accent:#7cb3ff}
   [data-theme=light]{--bg:#f6f6f3;--fg:#141414;--muted:rgba(0,0,0,.5);--faint:rgba(0,0,0,.12);--card:rgba(0,0,0,.045);--accent:#2563eb}
-  body{background:var(--bg);color:var(--fg);font-family:ui-sans-serif,system-ui,sans-serif}
+  body{color:var(--fg);font-family:var(--sans,system-ui)}
 - Persistence (if the widget needs to remember anything): use window.cooldesk.store.get(key, fallback) and window.cooldesk.store.set(key, value). Synchronous, JSON-serializable values. Guard with: if (window.cooldesk).
 - Network (only if needed): fetch() to public, keyless APIs is fine. Handle failure with a quiet "Offline" state.
-- Design language: compact and quiet. Small uppercase letter-spaced labels (font-family:ui-monospace;font-size:10px;letter-spacing:.22em;color:var(--muted)), one big focal value if applicable (font-weight:800), hairline dividers (1px solid var(--faint)), a single accent color. No borders around the page — the host draws the tile.
+- Design language: compact and quiet. Small uppercase letter-spaced labels (font-family:var(--sans,system-ui);font-size:10px;letter-spacing:.22em;color:var(--muted)), one big focal value if applicable (font-weight:800), hairline dividers (1px solid var(--faint)), a single accent color. No borders around the page — the host draws the tile.
 - It renders about 240-480px wide and TARGET_HEIGHT px tall. Everything must fit without scrolling.
 
 The widget I want: [DESCRIBE IT HERE — what it shows, what's clickable, what it remembers]

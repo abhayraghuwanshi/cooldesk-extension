@@ -280,6 +280,20 @@ import { nameTask } from '../services/localAIService.js';
 import { scheduleDailySummary } from '../services/memory/dailySummaryGenerator.js';
 import { NanoAIService } from '../services/nanoAIService.js';
 import { syncOrchestrator } from '../services/syncOrchestrator.js';
+import { pushLiveTabs, refreshLiveTabConnections } from './liveTabConnections';
+import { loadSyncConfig } from '../services/syncConfig';
+
+let syncStartup = Promise.resolve();
+chrome.storage.onChanged.addListener((changes, area) => {
+  const config = changes.syncConfig;
+  if (area !== 'local' || !config) return;
+  refreshLiveTabConnections();
+  if (config.oldValue?.hostApp === config.newValue?.hostApp) return;
+  syncStartup = syncStartup.then(() => {
+    syncOrchestrator.destroy();
+    return syncOrchestrator.init();
+  }).catch(error => console.warn('[Background] Failed to switch sync host:', error));
+});
 import { forceIndexRebuild, initializeSearchIndexer } from './searchIndexer.js';
 import { handleGetTabActivity } from './tabCleanup.js';
 import { handleUrlNotesMessages } from './urlNotesHandler.js';
@@ -333,6 +347,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   syncOrchestrator.syncLocalTabs(true).catch((e) =>
     console.warn('[Background] tab-sync alarm push failed:', e)
   );
+  pushLiveTabs().catch(error => console.warn('[Live tabs]', error));
 });
 
 // ── Daily time-series cleanup alarm ───────────────────────────────────────
@@ -588,7 +603,12 @@ async function main() {
   // Initialize Sync Orchestrator
   try {
     console.log('[Background] Attempting to initialize Sync Orchestrator...');
-    syncOrchestrator.init();
+    syncStartup = syncStartup.then(async () => {
+      await loadSyncConfig();
+      refreshLiveTabConnections();
+      await syncOrchestrator.init();
+    })
+      .catch(error => console.warn('[Background] Sync initialization failed:', error));
   } catch (e) {
     console.error('[Background] Error initializing Sync Orchestrator:', e);
   }

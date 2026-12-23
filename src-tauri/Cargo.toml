@@ -1,6 +1,6 @@
 [package]
 name = "cooldesk"
-version = "2.0.22"
+version = "3.0.0"
 description = "AI-powered desktop workspace manager"
 authors = ["CoolDesk"]
 license = ""
@@ -16,10 +16,11 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
+default = []
 llm = []
 
 [build-dependencies]
-tauri-build = { version = "2.5.4", features = [] }
+tauri-build = { version = "~2.7.6", features = [] }
 
 [dependencies]
 serde_json = { version = "1.0", features = ["preserve_order"] }
@@ -28,7 +29,7 @@ log = "0.4"
 # `devtools` is deliberately on for release builds as well: without it the
 # packaged app has no console, so console-only failures (CSP violations in
 # particular) are invisible in exactly the build where they occur.
-tauri = { version = "2.10.0", features = ["protocol-asset", "macos-private-api", "tray-icon", "unstable"] }
+tauri = { version = "~2.12.7", features = ["protocol-asset", "macos-private-api", "tray-icon", "unstable"] }
 tauri-plugin-log = "2"
 
 sysinfo = "0.30"
@@ -36,6 +37,8 @@ tauri-plugin-global-shortcut = "2"
 
 # Sidecar server dependencies
 axum = { version = "0.7", features = ["ws"] }
+hyper = "1"
+hyper-util = { version = "0.1", features = ["tokio"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.5", features = ["cors"] }
 futures-util = "0.3"
@@ -46,6 +49,7 @@ rand = "0.8"
 dirs = "5.0"
 rusqlite = { version = "0.31", features = ["bundled"] }
 reqwest = { version = "0.12", features = ["stream", "json"] }
+kuchikiki = "=0.8.8-speedreader"
 rig-core = "0.9"
 tokio-util = { version = "0.7", features = ["compat"] }
 async-stream = "0.3"
@@ -55,11 +59,13 @@ lazy_static = "1.5.0"
 notify = "8"
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
+sha2 = "0.10"
 encoding_rs = "0.8.35"
 async-trait = "0.1"
 urlencoding = "2.1"
 open = "5"
 semver = "1"
+regex = "1"
 
 # Feedback/RL dependencies
 uuid = { version = "1.0", features = ["v4"] }
@@ -79,11 +85,19 @@ argon2 = "0.5"
 chacha20poly1305 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 
-[dev-dependencies]
 tempfile = "3.10"
+toml = "0.8"
 
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Workspace API keys (workspace_keys.rs): the macOS Keychain.
+keyring = { version = "3", features = ["apple-native"] }
+# Already in the tree via keyring: asks whether a key is saved without reading
+# its value, which keyring can't (reading is what makes macOS prompt).
+security-framework = "3"
 core-graphics = "0.23"
 # Already resolved transitively at this version via core-graphics — declaring
 # it directly doesn't add to the dependency tree. Needed for CFArray/CFNumber
@@ -96,17 +110,22 @@ core-foundation = "0.9"
 # is for activateIgnoringOtherApps in show_over_fullscreen_spaces (dock/mac.rs)
 # — bringing the *app* forward, not just making our window key, which matters
 # when spotlight is invoked while a different app is frontmost.
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSScreen", "NSEvent", "NSApplication", "NSPasteboard", "NSWorkspace", "NSRunningApplication"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["NSWindow", "NSResponder", "NSScreen", "NSEvent", "NSApplication", "NSPasteboard", "NSWorkspace", "NSRunningApplication", "NSView", "NSVisualEffectView", "NSAppearance", "NSGraphics", "objc2-quartz-core"] }
 # Already resolved transitively via objc2-app-kit at this exact version —
 # declared directly only so dock/mac.rs can name MainThreadMarker itself.
 objc2 = "0.6.3"
+# Reuse wry's Core Graphics and Core Animation bindings for the Spotlight mask.
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["CGPath"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["CALayer", "CAShapeLayer", "CATransaction", "CAAnimation", "CABase", "CAMediaTiming", "CAMediaTimingFunction", "objc2-core-foundation", "objc2-core-graphics"] }
 # Also already in the tree via wry — typed WebKit access for the browser
 # pane's native content blocker (WKContentRuleListStore, browser_pane/adblock.rs).
-objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "WKContentWorld", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler", "WKFrameInfo"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSError", "NSGeometry", "NSData"] }
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebView", "WKNavigation", "WKWebViewConfiguration", "WKContentWorld", "WKUserScript", "WKScriptMessage", "WKScriptMessageHandler", "WKFrameInfo"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSError", "NSGeometry", "NSData", "NSFileManager", "NSURL", "NSValue"] }
 block2 = "0.6.2"
 
 [target.'cfg(windows)'.dependencies]
+# Workspace API keys (workspace_keys.rs): Windows Credential Manager.
+keyring = { version = "3", features = ["windows-native"] }
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
@@ -117,6 +136,8 @@ windows = { version = "0.58", features = [
     "Win32_System_Com",
     "Win32_UI_Shell",
     "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    "Win32_Security",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Registry",

@@ -5,12 +5,22 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { initChromePolyfill } from '../services/chromePolyfill';
 import { initActivityTracking } from '../services/analytics';
+import { initWindowActivity } from '../shared/windowActivity';
+import { initInPageSelect } from '../shared/inPageSelect';
+import { initAgentEditBridge } from '../features/spotlight/agentEditBridge';
 
 // Initialize Chrome API polyfill for Electron environment
 // Initialize Chrome API polyfill for Electron environment
 import './electron-shim';
 initChromePolyfill();
 initActivityTracking();
+// Pause animations while the spotlight is hidden / unfocused.
+initWindowActivity();
+// Dropdowns that also open over a fullscreen app.
+initInPageSelect();
+// Workspace list/edit requests from /mcp/edit (Claude Code). This window is
+// the only one that answers them, so nothing is applied twice.
+initAgentEditBridge();
 
 // GlobalSpotlight.css scopes its window chrome (transparent bg, no scroll) to
 // this class so the shared component can also be embedded in the main app.
@@ -33,6 +43,12 @@ class ErrorBoundary extends React.Component {
 
     componentDidCatch(error, errorInfo) {
         console.error("Spotlight Error:", error, errorInfo);
+        // The overlay's console isn't visible anywhere: also put the crash in
+        // the app log (stdout + log file) so it can be read and fixed.
+        const message = `[Spotlight crash] ${error?.stack || error}\n${errorInfo?.componentStack || ''}`;
+        import('@tauri-apps/api/core')
+            .then(({ invoke }) => invoke('plugin:log|log', { level: 5, message }))
+            .catch(() => { });
     }
 
     render() {
@@ -75,7 +91,7 @@ function SpotlightApp() {
             try {
                 const { invoke } = await import('@tauri-apps/api/core');
                 const ws = await invoke('take_spotlight_edit');
-                if (ws?.id && !cancelled) setEditTarget({ id: ws.id, name: ws.name });
+                if (ws?.id && !cancelled) setEditTarget({ id: ws.id, name: ws.name, focus: ws.focus });
             } catch (e) {
                 console.warn('[Spotlight] take_spotlight_edit failed:', e);
             }

@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-brown-earth input, 
-.bg-brown-earth select, 
-.bg-brown-earth textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) input, 
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) select, 
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) textarea {
   background: rgba(139, 69, 19, 0.15);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-brown-earth input:focus, 
-.bg-brown-earth select:focus, 
-.bg-brown-earth textarea:focus {
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) input:where(:focus), 
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) select:where(:focus), 
+:is(html:where(.bg-brown-earth), html :where(.bg-brown-earth)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(139, 69, 19, 0.2);
 }
 
 /* Navigation styles */

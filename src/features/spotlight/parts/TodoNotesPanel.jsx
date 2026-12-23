@@ -1,11 +1,12 @@
-import { faCheck, faListCheck, faNoteSticky, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { AppMark } from '../../../shared/components/AppMark';
+import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { orderedTodos } from './todoOrder';
 
 // Same rich-text editor the workspace panel uses, so a note round-trips
 // through the exact same HTML shape wherever it's opened.
-const TiptapEditor = lazy(() => import('../../../faces/workspace/parts/editor/TiptapEditor'));
+const TiptapEditor = lazy(() => import('../../../modules/workspace/parts/editor/TiptapEditor'));
 
 // /todo and /notes — a panel of their own (edit-workspace mode with a
 // `focus`, see useEditWorkspaceMode). Laid out like /shell: a strip on top
@@ -46,8 +47,8 @@ export function TodoNotesPanel({ editWorkspace, places, selectedIndex, setSelect
             <div className="sp-tn-bar">
                 <div className="sp-tn-kind" role="tablist" aria-label="List">
                     {[
-                        { id: 'todo', label: 'Todos', icon: faListCheck },
-                        { id: 'notes', label: 'Notes', icon: faNoteSticky },
+                        { id: 'todo', label: 'Todos', mark: 'todo' },
+                        { id: 'notes', label: 'Notes', mark: 'note' },
                     ].map(k => (
                         <button
                             key={k.id}
@@ -57,7 +58,7 @@ export function TodoNotesPanel({ editWorkspace, places, selectedIndex, setSelect
                             className={`sp-tn-kind-btn${focus === k.id ? ' is-on' : ''}`}
                             onClick={() => focus !== k.id && switchTo(workspace, k.id)}
                         >
-                            <FontAwesomeIcon icon={k.icon} />
+                            <AppMark kind={k.mark} size={18} />
                             {k.label}
                         </button>
                     ))}

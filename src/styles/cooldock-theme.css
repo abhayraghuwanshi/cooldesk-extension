@@ -1,0 +1,11 @@
+.dockbar,
+.spotlight-container {
+  --cooldock-midnight: #121420;
+  --cooldock-panel: #202332;
+  --cooldock-raised: #2b3043;
+  --cooldock-edge: #3c4055;
+  --cooldock-selected: #403455;
+  --cooldock-lavender: #d0b8f5;
+  --cooldock-ink: #f6f3fc;
+  --cooldock-muted: #b5b7ca;
+}

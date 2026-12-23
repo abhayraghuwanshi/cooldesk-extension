@@ -142,7 +142,7 @@ async function ensureWorkspace(path, project, workspaces, claimed) {
  *
  * @param {Array} savedWorkspaces current workspaces, used to detect "already known"
  */
-export function useCooldeskAutoWorkspace(savedWorkspaces = []) {
+export function useCooldeskAutoWorkspace(savedWorkspaces = [], { enabled = true } = {}) {
     // Read the latest list from the event handler without resubscribing on every
     // workspace edit — the subscription must survive unrelated list churn.
     const workspacesRef = useRef(savedWorkspaces);
@@ -164,7 +164,10 @@ export function useCooldeskAutoWorkspace(savedWorkspaces = []) {
         saveSeen(seen);
     }, []);
 
-    useEffect(() => syncWebSocket.on('cooldesk', handle), [handle]);
+    useEffect(() => {
+        if (!enabled) return undefined;
+        return syncWebSocket.on('cooldesk', handle);
+    }, [enabled, handle]);
 }
 
 /**

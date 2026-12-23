@@ -163,6 +163,7 @@ export function getFileIconMeta(filename) {
         case 'jpg': case 'jpeg': case 'png': case 'gif': case 'svg': case 'webp': case 'bmp': case 'ico': case 'tiff': case 'heic':
             return { icon: faImage, color: '#c084fc' };
         case 'mp4': case 'mkv': case 'avi': case 'mov': case 'wmv': case 'flv': case 'webm': case 'm4v':
+        case 'divx': case 'ogv': case 'asf': case 'f4v': case 'mpg': case 'mpeg': case 'vob': case 'mts': case 'm2ts': case '3gp': case '3g2': case 'dv':
             return { icon: faVideo, color: '#f87171' };
         case 'mp3': case 'wav': case 'flac': case 'ogg': case 'aac': case 'm4a': case 'wma':
             return { icon: faMusic, color: '#34d399' };

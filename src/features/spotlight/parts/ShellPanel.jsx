@@ -74,6 +74,7 @@ export function ShellPanel({ shells, activeId, visible, onActivate, onCloseShell
                     <TerminalTab
                         variant="panel"
                         tabId={sh.id}
+                        cwd={sh.cwd || undefined}
                         run={sh.command || null}
                         input={sh.input}
                         active={visible && sh.id === activeId}

@@ -137,11 +137,9 @@ fn text_path(dir: &Path, id: &str) -> PathBuf {
     dir.join("texts").join(format!("{id}.txt"))
 }
 
-fn read_index(dir: &Path) -> Vec<Clip> {
-    std::fs::read_to_string(dir.join(INDEX))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// Err when it can't be read right now: writing then would lose the history.
+fn read_index(dir: &Path) -> Result<Vec<Clip>, String> {
+    Ok(crate::store_file::read_json(&dir.join(INDEX))?.or_empty())
 }
 
 fn write_index(dir: &Path, items: &[Clip]) -> Result<(), String> {
@@ -680,7 +678,7 @@ fn record(app: &tauri::AppHandle, content: Content, source: Option<String>) -> R
     let hash = content.hash();
     {
         let _guard = LOCK.lock().unwrap();
-        let mut items = read_index(&dir);
+        let mut items = read_index(&dir)?;
         if let Some(existing) = items.iter_mut().find(|c| c.hash == hash) {
             existing.added = now_ms();
         } else {
@@ -811,7 +809,7 @@ pub fn start(app: tauri::AppHandle) {
 pub fn clipboard_list(app: tauri::AppHandle) -> Result<Vec<Clip>, String> {
     let dir = clip_dir(&app)?;
     let _guard = LOCK.lock().unwrap();
-    let mut items = read_index(&dir);
+    let mut items = read_index(&dir)?;
     let count = items.len();
     purge(&dir, &mut items);
     if items.len() != count {
@@ -836,7 +834,7 @@ pub fn clipboard_list(app: tauri::AppHandle) -> Result<Vec<Clip>, String> {
 fn find(app: &tauri::AppHandle, id: &str) -> Result<(PathBuf, Clip), String> {
     let dir = clip_dir(app)?;
     let _guard = LOCK.lock().unwrap();
-    let clip = read_index(&dir).into_iter().find(|c| c.id == id).ok_or("Clip not found")?;
+    let clip = read_index(&dir)?.into_iter().find(|c| c.id == id).ok_or("Clip not found")?;
     Ok((dir, clip))
 }
 
@@ -882,7 +880,7 @@ fn update<F: FnOnce(&mut Vec<Clip>, &Path) -> Result<(), String>>(app: &tauri::A
     let dir = clip_dir(app)?;
     {
         let _guard = LOCK.lock().unwrap();
-        let mut items = read_index(&dir);
+        let mut items = read_index(&dir)?;
         f(&mut items, &dir)?;
         write_index(&dir, &items)?;
     }
@@ -939,6 +937,38 @@ pub fn clipboard_save_to_shelf(app: tauri::AppHandle, id: String) -> Result<(), 
         "files" => crate::shelf::shelf_import(app, clip.files.unwrap_or_default()).map(|_| ()),
         _ => crate::shelf::shelf_add_text(app, full_text(&dir, &clip)?, None).map(|_| ()),
     }
+}
+
+/// An image clip as a file a page can be sent (the upload picker's Clipboard
+/// source). Pages see the file's name, so it gets a readable one instead of
+/// the clip's id: a copy in the cache's `uploads/<id>/` folder (one folder
+/// per clip, so two clips from the same second can't collide). Copies older
+/// than a day are cleared on the next call.
+#[tauri::command]
+pub fn clipboard_upload_file(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    use chrono::TimeZone;
+    let (dir, clip) = find(&app, &id)?;
+    if clip.kind != "image" {
+        return Err("Only copied images can be uploaded from the clipboard".into());
+    }
+    let uploads = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("uploads");
+    if let Ok(entries) = std::fs::read_dir(&uploads) {
+        let day_ago = std::time::SystemTime::now() - Duration::from_secs(24 * 3600);
+        for entry in entries.flatten() {
+            let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < day_ago);
+            if old && entry.file_name().to_string_lossy() != clip.id {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    let folder = uploads.join(&clip.id);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let copied = chrono::Local.timestamp_millis_opt(clip.added).single().unwrap_or_else(chrono::Local::now);
+    let dest = folder.join(format!("Clipboard image {}.png", copied.format("%Y-%m-%d %H.%M.%S")));
+    if !dest.is_file() {
+        std::fs::copy(image_path(&dir, &clip.id), &dest).map_err(|e| e.to_string())?;
+    }
+    Ok(dest.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

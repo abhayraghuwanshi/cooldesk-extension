@@ -127,7 +127,7 @@ export default function ExportData({ compact = false }) {
             // backup older than this schema, and skips (rather than fails on)
             // stores a newer backup carries that this build doesn't know.
             setMessage('Restoring...')
-            const report = await restoreBackup(parsed, { replace: replaceMode })
+            const report = await restoreBackup(parsed, { replace: replaceMode, sourceName: file.name })
 
             const counts = {}
             for (const [store, r] of Object.entries(report.stores)) {

@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-orange-warm input, 
-.bg-orange-warm select, 
-.bg-orange-warm textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) input, 
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) select, 
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) textarea {
   background: rgba(255, 102, 0, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-orange-warm input:focus, 
-.bg-orange-warm select:focus, 
-.bg-orange-warm textarea:focus {
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) input:where(:focus), 
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) select:where(:focus), 
+:is(html:where(.bg-orange-warm), html :where(.bg-orange-warm)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(255, 102, 0, 0.1);
 }
 
 /* Navigation styles */

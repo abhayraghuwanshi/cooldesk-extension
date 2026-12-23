@@ -1,0 +1,720 @@
+/* Shared rich-text editor (TiptapEditor.jsx): notes panel, note tabs,
+   Spotlight's note editors. Neutral greys only: every colour comes from the
+   host's --text / --text-muted / --border-* / --surface-2 tokens, with grey
+   fallbacks. No blur, no glow, no lift on hover. */
+
+.tiptap-editor-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    contain: layout style;
+}
+
+.tiptap-drop-message {
+    padding: 5px 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.tiptap-block-content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    padding-inline-start: 24px;
+}
+
+.tiptap-block-grip {
+    position: absolute;
+    inset-inline-start: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-muted, #a1a1aa);
+    cursor: grab;
+}
+
+.tiptap-block-grip:hover,
+.tiptap-block-grip[aria-expanded="true"] {
+    background: var(--surface-2, #2c2c31);
+    color: var(--text, #f4f4f5);
+}
+
+.tiptap-block-grip:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.tiptap-block-drop-line {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 24px 0;
+    height: 2px;
+    background: var(--text, #f4f4f5);
+    pointer-events: none;
+}
+
+/* Main Content Area */
+.tiptap-content {
+    flex: 1;
+    overflow-y: auto;
+    outline: none;
+    padding: 0 4px 40px 4px;
+    overscroll-behavior: contain;
+}
+
+/* ProseMirror Core Styles */
+.ProseMirror {
+    outline: none !important;
+    min-height: 100%;
+    padding: 1rem 2rem;
+    color: var(--text);
+    font-size: var(--font-xl, 16px);
+    line-height: 1.7;
+    caret-color: var(--text);
+}
+
+.ProseMirror ::selection {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+    color: var(--text-muted);
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    font-style: normal;
+    font-weight: 400;
+}
+
+/* Headings: more space above than below, one weight step each. */
+.ProseMirror h1 {
+    font-size: 1.75em;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 1.6em 0 0.4em;
+    line-height: 1.2;
+    color: var(--text);
+}
+
+.ProseMirror h2 {
+    font-size: 1.35em;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    margin: 1.4em 0 0.35em;
+    line-height: 1.25;
+    color: var(--text);
+}
+
+.ProseMirror h3 {
+    font-size: 1.1em;
+    font-weight: 600;
+    margin: 1.2em 0 0.3em;
+    line-height: 1.3;
+    color: var(--text);
+}
+
+.ProseMirror > :first-child { margin-top: 0; }
+
+/* Lists */
+.ProseMirror ul:not([data-type="taskList"]),
+.ProseMirror ol {
+    padding: 0 1.5rem;
+    margin: 0.5rem 0 0.8rem 0;
+}
+
+.ProseMirror ul:not([data-type="taskList"]) li {
+    list-style-type: disc;
+    margin-bottom: 0.3rem;
+    padding-left: 0.2rem;
+}
+
+.ProseMirror :is(ul:not([data-type="taskList"]), ol) li::marker {
+    color: var(--text-muted);
+}
+
+.ProseMirror ol li {
+    list-style-type: decimal;
+    margin-bottom: 0.3rem;
+    padding-left: 0.2rem;
+}
+
+/* Task Lists (Checkboxes) - Aggressive Reset for Tailwind/Prose */
+ul[data-type="taskList"],
+.ProseMirror ul[data-type="taskList"] {
+    list-style: none !important;
+    padding: 0 !important;
+    margin: 0.5rem 0 !important;
+}
+
+ul[data-type="taskList"] li::marker,
+.ProseMirror ul[data-type="taskList"] li::marker {
+    content: none !important;
+}
+
+ul[data-type="taskList"]>li,
+.ProseMirror ul[data-type="taskList"]>li {
+    list-style: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    margin-bottom: 0.3rem !important;
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+}
+
+ul[data-type="taskList"]>li>label {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    margin-top: 0.22em;
+    width: 20px;
+    height: 20px;
+}
+
+/* Checkbox: a grey outline that fills with the text colour when done. */
+ul[data-type="taskList"] li input[type="checkbox"] {
+    flex-shrink: 0;
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    min-height: 16px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    cursor: pointer !important;
+    border: 1.5px solid var(--text-muted, rgba(255, 255, 255, 0.55)) !important;
+    border-radius: 4px !important;
+    background-color: transparent !important;
+    position: relative !important;
+    display: inline-block !important;
+    vertical-align: middle !important;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out !important;
+    pointer-events: auto !important;
+}
+
+ul[data-type="taskList"] li input[type="checkbox"]:hover {
+    border-color: var(--text, #f4f4f5) !important;
+}
+
+ul[data-type="taskList"] li input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--text-muted, rgba(255, 255, 255, 0.55));
+    outline-offset: 2px;
+}
+
+ul[data-type="taskList"] li input[type="checkbox"]:checked {
+    background-color: var(--text, #f4f4f5) !important;
+    border-color: var(--text, #f4f4f5) !important;
+}
+
+ul[data-type="taskList"] li input[type="checkbox"]:checked::after {
+    content: '' !important;
+    position: absolute !important;
+    width: 4px !important;
+    height: 8px !important;
+    border: solid #1c1c1e !important;
+    border-width: 0 2px 2px 0 !important;
+    transform: rotate(45deg) !important;
+    top: 1px !important;
+    left: 4.5px !important;
+    display: block !important;
+}
+
+ul[data-type="taskList"]>li>div {
+    flex: 1;
+    min-width: 0;
+}
+
+ul[data-type="taskList"]>li>div p {
+    margin: 0 !important;
+    line-height: 1.6;
+}
+
+/* Done to-dos step back. */
+ul[data-type="taskList"]>li[data-checked="true"]>div {
+    color: var(--text-muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--text-muted);
+}
+
+/* Links: the text colour, told apart by the underline. */
+.ProseMirror a {
+    color: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--text-muted);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 120ms ease-out;
+}
+
+.ProseMirror a:hover {
+    text-decoration-color: currentColor;
+}
+
+/* Code Blocks */
+.ProseMirror pre {
+    background: var(--surface-2, rgba(255, 255, 255, 0.05));
+    border: 1px solid var(--border-primary, rgba(255, 255, 255, 0.08));
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    margin: 1rem 0;
+    font-family: ui-monospace, 'JetBrains Mono', 'Fira Code', Menlo, monospace;
+    font-size: 0.85em;
+    color: var(--text);
+    overflow-x: auto;
+    line-height: 1.6;
+}
+
+.ProseMirror pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+    font-size: inherit;
+}
+
+/* Images. Each is a .kz-image block (imageView.js) that hugs its picture:
+   resize handles sit on its free sides; a row lays 2-4 of them side by
+   side, each taking its --kz-share of the width. */
+.ProseMirror img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    margin: 1rem 0;
+}
+
+.ProseMirror .kz-image {
+    position: relative;
+    width: fit-content;
+    /* The cap is on the block, not the picture: a percentage cap on the
+       picture would not count when the block works out its width. */
+    max-width: min(100%, 720px);
+    margin: 1rem auto 1rem 0;
+    line-height: 0;
+    border-radius: 8px;
+}
+
+.ProseMirror .kz-image[data-align="center"] { margin-inline: auto; }
+.ProseMirror .kz-image[data-align="right"] { margin-inline: auto 0; }
+.ProseMirror .kz-image[data-sized] {
+    width: var(--kz-width);
+    max-width: 100%;
+}
+
+.ProseMirror .kz-image > img.tiptap-image {
+    display: block;
+    margin: 0;
+    max-width: 100%;
+    max-height: min(55vh, 420px);
+}
+
+.ProseMirror .kz-image[data-sized] > img.tiptap-image,
+.ProseMirror .tiptap-image-row > .kz-image > img.tiptap-image {
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+}
+
+.ProseMirror .tiptap-image-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 1rem 0;
+}
+
+.ProseMirror .tiptap-image-row > .kz-image {
+    flex: var(--kz-share, 1) 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+}
+
+.ProseMirror[contenteditable="true"] .kz-image { cursor: grab; }
+
+.ProseMirror .kz-image.ProseMirror-selectednode {
+    outline: 2px solid var(--text-muted, #a1a1aa);
+    outline-offset: 2px;
+}
+
+.ProseMirror .kz-image.is-moving { opacity: 0.35; }
+
+.ProseMirror .kz-image.is-drop-target {
+    outline: 1px solid var(--text-muted, #a1a1aa);
+    outline-offset: 1px;
+}
+
+/* Resize handles: a pill on the image's edge, on hover or selection. In a
+   row the right handle sits in the gap and is the line two images share. */
+.ProseMirror .kz-image-handle {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: none;
+    width: 14px;
+    height: min(44px, calc(100% - 8px));
+    transform: translateY(-50%);
+    cursor: ew-resize;
+}
+
+.ProseMirror .kz-image-handle::before {
+    content: '';
+    display: block;
+    width: 4px;
+    height: 100%;
+    margin: 0 auto;
+    border-radius: 2px;
+    background: var(--text, #f4f4f5);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.ProseMirror .kz-image-handle[data-edge="left"] { left: 2px; }
+.ProseMirror .kz-image-handle[data-edge="right"] { right: 2px; }
+
+.ProseMirror[contenteditable="true"] .kz-image:hover > .kz-image-handle,
+.ProseMirror[contenteditable="true"] .kz-image.ProseMirror-selectednode > .kz-image-handle,
+.ProseMirror[contenteditable="true"] .kz-image.is-resizing > .kz-image-handle { display: block; }
+
+.ProseMirror .kz-image[data-align="left"] > .kz-image-handle[data-edge="left"],
+.ProseMirror .kz-image[data-align="right"] > .kz-image-handle[data-edge="right"],
+.ProseMirror .tiptap-image-row > .kz-image > .kz-image-handle,
+.ProseMirror .kz-image.is-moving > .kz-image-handle { display: none !important; }
+
+.ProseMirror[contenteditable="true"] .tiptap-image-row > .kz-image:not(:last-child):is(:hover, .ProseMirror-selectednode, .is-resizing) > .kz-image-handle[data-edge="right"],
+.ProseMirror[contenteditable="true"] .tiptap-image-row:hover > .kz-image:not(:last-child) > .kz-image-handle[data-edge="right"] {
+    display: block !important;
+    right: -12px;
+    height: min(64px, calc(100% - 8px));
+}
+
+.ProseMirror .kz-image-size {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    z-index: 2;
+    display: none;
+    padding: 0 7px;
+    transform: translateX(-50%);
+    border-radius: 6px;
+    background: rgba(20, 20, 22, 0.88);
+    color: #f4f4f5;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.ProseMirror .kz-image.is-resizing > .kz-image-size:not(:empty) { display: block; }
+
+/* While an image is dragged: a small copy under the pointer, and a bar
+   where it would land (vertical beside an image, across between blocks). */
+html.kz-image-dragging,
+html.kz-image-dragging * { cursor: grabbing !important; user-select: none !important; }
+html.kz-image-resizing,
+html.kz-image-resizing * { cursor: ew-resize !important; user-select: none !important; }
+html:is(.kz-image-dragging, .kz-image-resizing) .tiptap-block-grip { visibility: hidden; }
+/* A block being moved by its grip (NoteBlockControls). */
+html.kz-block-dragging,
+html.kz-block-dragging * { cursor: grabbing !important; user-select: none !important; }
+html.kz-block-dragging .tiptap-block-grip { background: var(--surface-2, #2c2c31); color: var(--text, #f4f4f5); }
+
+.kz-image-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    border-radius: 6px;
+    opacity: 0.85;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+}
+
+.kz-image-drop {
+    position: fixed;
+    z-index: 10000;
+    border-radius: 2px;
+    background: var(--text, #f4f4f5);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+
+/* Inline Code */
+.ProseMirror code {
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    border-radius: 4px;
+    padding: 0.15em 0.4em;
+    font-family: ui-monospace, 'JetBrains Mono', Menlo, monospace;
+    font-size: 0.86em;
+}
+
+/* Blockquotes */
+.ProseMirror blockquote {
+    border-left: 2px solid var(--border-primary, rgba(255, 255, 255, 0.16));
+    margin: 1rem 0;
+    padding-left: 1rem;
+    color: var(--text-secondary, var(--text));
+}
+
+/* Horizontal Rule */
+.ProseMirror hr {
+    border: none;
+    border-top: 1px solid var(--border-secondary);
+    margin: 1.5rem 0;
+}
+
+.ProseMirror hr.ProseMirror-selectednode {
+    border-top-color: var(--text-muted);
+}
+
+/* Table Styles */
+.ProseMirror table {
+    border-collapse: collapse;
+    margin: 1.5rem 0;
+    overflow: hidden;
+    table-layout: auto;
+    width: 100%;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.ProseMirror td,
+.ProseMirror th {
+    border: 1px solid var(--border-secondary);
+    box-sizing: border-box;
+    min-width: 80px;
+    padding: 8px 12px;
+    position: relative;
+    vertical-align: top;
+    line-height: 1.5;
+}
+
+.ProseMirror td>*,
+.ProseMirror th>* {
+    margin-bottom: 0;
+}
+
+.ProseMirror th {
+    background: rgba(255, 255, 255, 0.04);
+    font-weight: 600;
+    text-align: left;
+    color: var(--text);
+}
+
+.ProseMirror .selectedCell:after {
+    background: rgba(255, 255, 255, 0.08);
+    content: "";
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 2;
+}
+
+.ProseMirror .column-resize-handle {
+    background-color: var(--text-muted);
+    bottom: -2px;
+    pointer-events: none;
+    position: absolute;
+    right: -2px;
+    top: 0;
+    width: 3px;
+}
+
+.ProseMirror .tableWrapper {
+    margin: 1.5rem 0;
+    overflow-x: auto;
+    /* Keeps the last row's bottom border clear of the rounded clip. */
+    padding-bottom: 1px;
+}
+
+/* The wrapper already has the margin: no second one on the table. */
+.ProseMirror .tableWrapper > table { margin: 0; }
+
+.ProseMirror.resize-cursor {
+    cursor: col-resize;
+}
+
+/* Daily Story specific styles */
+.ProseMirror .daily-story {
+    max-width: 100%;
+}
+
+.ProseMirror .daily-story h1 {
+    font-size: 1.8em;
+    margin-bottom: 0.3rem;
+}
+
+.ProseMirror .daily-story h2 {
+    font-size: 1.2em;
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+}
+
+.ProseMirror .daily-story blockquote {
+    background: rgba(255, 255, 255, 0.04);
+    border-left: none;
+    padding: 1rem 1.25rem;
+    border-radius: 8px;
+    color: var(--text);
+    line-height: 1.7;
+}
+
+.ProseMirror .daily-story blockquote p { margin: 0; }
+.ProseMirror .daily-story ul { padding-left: 1.5rem; }
+.ProseMirror .daily-story li { margin-bottom: 0.5rem; line-height: 1.6; }
+.ProseMirror .daily-story small { color: var(--text-muted); }
+
+/* ── "/" block menu ──────────────────────────────────────────────────
+   The shared popover (popover.css .pop / .pop-item); only the keyboard
+   highlight and the H1–H3 glyphs are its own. */
+.tiptap-slash {
+    min-width: 240px;
+    max-height: min(340px, 60vh);
+}
+
+.tiptap-slash .pop-item.is-selected {
+    background: var(--pop-hover);
+}
+
+.tiptap-slash .pop-key {
+    font-family: ui-monospace, 'JetBrains Mono', Menlo, monospace;
+    font-size: 12px;
+    letter-spacing: 0;
+}
+
+.tiptap-slash-glyph {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1;
+}
+
+/* ── Selection menus (bubble + table) ───────────────────────────────
+   Same surface as the popovers, one row of 28px buttons. */
+.tiptap-bubble-menu {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 10px;
+    /* Opaque: with no blur, a see-through bar lets the text under it show. */
+    background: #202024;
+    border: var(--pop-border, 1px solid rgba(255, 255, 255, 0.1));
+    box-shadow: var(--pop-shadow, 0 12px 32px rgba(0, 0, 0, 0.45));
+    flex-wrap: wrap;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    font-family: inherit;
+    z-index: 50;
+    animation: tiptap-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.tiptap-bubble-menu button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--pop-muted, rgba(244, 244, 245, 0.6));
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: default;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.tiptap-bubble-menu button svg {
+    font-size: 13px;
+}
+
+.tiptap-bubble-menu button:hover {
+    background: var(--pop-hover, rgba(255, 255, 255, 0.08));
+    color: var(--pop-text, #f4f4f5);
+}
+
+.tiptap-bubble-menu button:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+
+.tiptap-bubble-menu button:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+.tiptap-bubble-menu .tiptap-menu-hint {
+    padding-inline: 6px 4px;
+}
+
+.tiptap-bubble-menu button.is-active {
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--pop-text, #f4f4f5);
+}
+
+.tiptap-bubble-menu button.is-danger:hover {
+    color: #ff6b6b;
+}
+
+/* Table menu: "Column" / "Row" label, then its icons. */
+.tiptap-menu-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.tiptap-menu-label {
+    padding: 0 6px 0 6px;
+    color: var(--pop-muted, rgba(244, 244, 245, 0.48));
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.tiptap-bubble-menu.table-menu {
+    flex-wrap: nowrap;
+}
+
+.tiptap-bubble-menu .divider {
+    width: 1px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.1);
+    margin: 0 3px;
+}
+
+@keyframes tiptap-menu-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tiptap-bubble-menu { animation: tiptap-menu-fade 100ms linear both; }
+    @keyframes tiptap-menu-fade { from { opacity: 0; } }
+    .tiptap-bubble-menu button,
+    .ProseMirror a,
+    ul[data-type="taskList"] li input[type="checkbox"] { transition: none !important; }
+}

@@ -65,20 +65,21 @@
   border-radius: 16px;
 }
 
-/* Input styles */
-.bg-forest-depths input, 
-.bg-forest-depths select, 
-.bg-forest-depths textarea {
+/* Input styles. Specificity sits between a bare `input` (base.css) and any
+   component rule (`.foo input`), so a component that styles its own field
+   always wins over the theme. */
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) input, 
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) select, 
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) textarea {
   background: rgba(5, 150, 105, 0.1);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
 }
 
-.bg-forest-depths input:focus, 
-.bg-forest-depths select:focus, 
-.bg-forest-depths textarea:focus {
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) input:where(:focus), 
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) select:where(:focus), 
+:is(html:where(.bg-forest-depths), html :where(.bg-forest-depths)) textarea:where(:focus) {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
 }
 
 /* Navigation styles */

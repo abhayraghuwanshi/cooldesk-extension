@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { recordRecentChange } from '../../shared/recentChanges';
+import { recordFeature } from '../../services/analytics';
 
 // The Shelf (src-tauri/src/shelf.rs): a temporary space for downloads from
 // the in-app browser, pasted text/images and dropped files. This hook keeps
@@ -55,36 +57,60 @@ export async function copyTextFile(path) {
   return navigator.clipboard.writeText(content);
 }
 
-const DOWNLOAD_LINGER_MS = 4000;
+const DOWNLOAD_NOTICE_MS = 7000;
 
-export function useShelf() {
+export function useShelf(onNotification) {
   const [items, setItems] = useState([]);
-  const [downloads, setDownloads] = useState([]); // { key, name, url, state }
+  const [downloads, setDownloads] = useState([]);
+  const [downloadNotice, setDownloadNotice] = useState(null);
   const [unseen, setUnseen] = useState(0);         // finished downloads not looked at yet
 
   const refresh = useCallback(() => {
-    invoke('shelf_list').then(list => setItems(Array.isArray(list) ? list : [])).catch(() => setItems([]));
+    // A failed read isn't an empty list: keep showing what was there.
+    invoke('shelf_list').then(list => setItems(Array.isArray(list) ? list : []))
+      .catch(err => console.warn('[Shelf] list failed:', err));
   }, []);
 
   useEffect(() => {
     refresh();
     const offs = [];
     let cancelled = false;
-    listen('shelf-changed', refresh).then(off => (cancelled ? off() : offs.push(off)));
-    listen('shelf-download', ({ payload }) => {
-      if (!payload) return;
-      const key = `${payload.url}|${payload.name}`;
-      setDownloads(prev => {
-        const rest = prev.filter(d => d.url !== payload.url);
-        return [...rest, { key, ...payload }];
-      });
-      if (payload.state !== 'started') {
-        if (payload.state === 'finished') setUnseen(n => n + 1);
-        setTimeout(() => setDownloads(prev => prev.filter(d => !(d.url === payload.url && d.state !== 'started'))), DOWNLOAD_LINGER_MS);
+    const keep = promise => promise.then(off => (cancelled ? off() : offs.push(off))).catch(() => {});
+    keep(listen('shelf-changed', refresh));
+    keep(import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().listen('shelf-download', ({ payload }) => {
+      if (cancelled || !payload) return;
+      if (payload.state === 'duplicate') {
+        setDownloadNotice(current => current ?? { ...payload, state: 'started' });
+        return;
       }
-    }).then(off => (cancelled ? off() : offs.push(off)));
+      const { id, state } = payload;
+      if (state === 'started') recordFeature('download');
+      setDownloadNotice(current => state === 'closed'
+        ? (current?.id === id ? null : current)
+        : payload);
+      setDownloads(current => state === 'started'
+        ? [...current, { key: id, ...payload }]
+        : current.filter(download => download.id !== id));
+      if (state === 'finished' || state === 'failed') {
+        const error = payload.state === 'failed';
+        onNotification?.({
+          text: error ? 'Download failed' : 'Download complete',
+          detail: payload.name,
+          error,
+          destination: error ? undefined : 'shelf',
+        });
+      }
+      if (state === 'finished') setUnseen(n => n + 1);
+    })));
     return () => { cancelled = true; offs.forEach(off => off()); };
-  }, [refresh]);
+  }, [refresh, onNotification]);
+
+  useEffect(() => {
+    if (!downloadNotice || downloadNotice.state === 'started') return;
+    const timeout = setTimeout(() => setDownloadNotice(null), DOWNLOAD_NOTICE_MS);
+    return () => clearTimeout(timeout);
+  }, [downloadNotice]);
+  const dismissDownloadNotice = useCallback(() => setDownloadNotice(null), []);
 
   const run = useCallback(async (cmd, args) => {
     try {
@@ -103,13 +129,28 @@ export function useShelf() {
     return run('shelf_add_bytes', { name, data, source: 'clipboard' });
   }, [run]);
   const importPaths = useCallback((paths) => run('shelf_import', { paths }), [run]);
-  const remove = useCallback((id) => run('shelf_remove', { id }), [run]);
+  const remove = useCallback(async (id) => {
+    const name = await run('shelf_remove', { id });
+    if (name) recordRecentChange({ kind: 'shelf', event: 'shelf_item_removed', label: `Removed ${name} from Shelf` });
+    return name;
+  }, [run]);
   const pin = useCallback((id, pinned) => run('shelf_pin', { id, pinned }), [run]);
   const clear = useCallback((includePinned = false) => run('shelf_clear', { includePinned }), [run]);
-  const saveTo = useCallback((id, destDir) => run('shelf_save_to', { id, destDir: destDir || null }), [run]);
+  const saveTo = useCallback(async (id, destDir) => {
+    const path = await run('shelf_save_to', { id, destDir: destDir || null });
+    if (path) {
+      recordRecentChange({
+        kind: 'shelf', event: 'shelf_item_saved', label: `Saved ${path.split(/[/\\]/).pop()} from Shelf`, path,
+      });
+      onNotification?.({ text: 'File saved', detail: path, path });
+    } else {
+      onNotification?.({ text: 'Could not save the Shelf file', error: true });
+    }
+    return path;
+  }, [run, onNotification]);
 
   return {
-    items, downloads, unseen, markSeen: () => setUnseen(0),
+    items, downloads, downloadNotice, dismissDownloadNotice, unseen, markSeen: () => setUnseen(0),
     refresh, addText, addFile, importPaths, remove, pin, clear, saveTo,
   };
 }

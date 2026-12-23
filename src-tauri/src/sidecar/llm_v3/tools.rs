@@ -710,7 +710,7 @@ fn path_from_title(title: &str) -> Option<String> {
     None
 }
 
-/// Last meaningful path segment, e.g. "/c/Users/raghu/projects/extension" -> "extension".
+/// Last meaningful path segment, e.g. "/c/Users/me/projects/extension" -> "extension".
 fn folder_name_from_path(path: &str) -> String {
     path.trim_end_matches(['/', '\\'])
         .rsplit(['/', '\\'])
@@ -961,25 +961,25 @@ mod tests {
     #[test]
     fn path_from_title_handles_msys_and_windows_forms() {
         assert_eq!(
-            path_from_title("MINGW64:/c/Users/raghu/projects/extension"),
-            Some("/c/Users/raghu/projects/extension".to_string())
+            path_from_title("MINGW64:/c/Users/me/projects/extension"),
+            Some("/c/Users/me/projects/extension".to_string())
         );
         assert_eq!(
-            path_from_title(r"Administrator: C:\Users\raghu\projects"),
-            Some(r"C:\Users\raghu\projects".to_string())
+            path_from_title(r"Administrator: C:\Users\me\projects"),
+            Some(r"C:\Users\me\projects".to_string())
         );
         assert_eq!(path_from_title("Windows PowerShell"), None);
     }
 
     #[test]
     fn msys_path_converts_to_windows_drive() {
-        assert_eq!(msys_to_windows("/c/Users/raghu/x"), r"C:\Users\raghu\x");
+        assert_eq!(msys_to_windows("/c/Users/me/x"), r"C:\Users\me\x");
         assert_eq!(msys_to_windows(r"C:\already\windows"), r"C:\already\windows");
     }
 
     #[test]
     fn folder_name_takes_last_segment() {
-        assert_eq!(folder_name_from_path("/c/Users/raghu/projects/extension"), "extension");
-        assert_eq!(folder_name_from_path(r"C:\Users\raghu\projects\extension\"), "extension");
+        assert_eq!(folder_name_from_path("/c/Users/me/projects/extension"), "extension");
+        assert_eq!(folder_name_from_path(r"C:\Users\me\projects\extension\"), "extension");
     }
 }

@@ -6,6 +6,7 @@ use tauri::menu::{Menu, MenuItem};
 
 mod proc;
 mod sidecar;
+mod mcp_project;
 mod system;
 mod focus;
 #[cfg(target_os = "linux")]
@@ -15,12 +16,26 @@ mod scanner;
 mod matcher;
 mod tab_uia;
 mod webapp_embed;
+#[path = "browser_off.rs"]
 mod browser_pane;
+mod proc_stats;
+#[cfg(target_os = "macos")]
+mod webview_permissions;
+#[cfg(target_os = "macos")]
+mod dev_webcrypto;
+mod perf;
+mod web_search;
+mod apple_intelligence;
+mod store_file;
 mod shelf;
+mod browser_history_store;
 mod clipboard;
 mod vault;
+mod workspace_keys;
+mod agent_usage;
 mod terminal;
 mod archive;
+mod video_compat;
 mod annotations;
 mod dock;
 mod surfaces;
@@ -28,7 +43,11 @@ mod folder_identity;
 mod ai_cli;
 mod folder_index;
 mod preview;
+mod project_commands;
+mod project_run_history;
 mod dir_watch;
+mod file_ops;
+mod webkit_logs;
 
 use system::RunningApp;
 
@@ -48,7 +67,10 @@ lazy_static::lazy_static! {
 
 // Minimum seconds between full rescans. Concurrent callers within this window
 // get the cached result immediately.
-const SCAN_CACHE_SECS: u64 = 10;
+// The Dock's Active view needs near-live app state (especially after a user
+// closes Music or Activity Monitor), so keep this short while still merging
+// simultaneous callers through SCAN_LOCK below.
+const SCAN_CACHE_SECS: u64 = 3;
 
 
 #[tauri::command]
@@ -451,12 +473,41 @@ fn main_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
 /// project. Only "main" itself hides to the tray; the extras really close.
 pub(crate) const EXTRA_WINDOW_PREFIX: &str = "main-";
 
+/// Whether this build has the in-app browser (Kaze Browser).
+const HAS_BROWSER: bool = false;
+
 /// A full-app window: "main" or one of the extra `main-N` windows.
 pub(crate) fn is_app_window(label: &str) -> bool {
     label == "main"
         || label
             .strip_prefix(EXTRA_WINDOW_PREFIX)
             .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+mod app_mode;
+use app_mode::standalone_surface;
+
+fn show_primary_ui(app: &tauri::AppHandle) {
+    if let Some(surface) = standalone_surface(app) {
+        if surface == "browser" {
+            show_main_window(app);
+            return;
+        }
+        if surface == "spotlight" {
+            toggle_spotlight(app.clone());
+            return;
+        }
+        let handle = app.clone();
+        let surface = surface.to_string();
+        tauri::async_runtime::spawn(async move { surfaces::show_standalone(handle, surface).await; });
+    } else if !HAS_BROWSER {
+        // CoolDesk is its sidebar, dock and spotlight; the main window is
+        // only Settings.
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move { surfaces::show_home(handle).await; });
+    } else {
+        show_main_window(app);
+    }
 }
 
 /// Background color of a window *and* its own page webview (the webview
@@ -553,15 +604,27 @@ fn ensure_main_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
     if let Some(win) = main_window(app) {
         return Some(win);
     }
-    build_app_window(app, "main", "pages/index.html")
+    let page = if standalone_surface(app) == Some("browser") {
+        "pages/index.html?browserWindow=1"
+    } else {
+        "pages/index.html"
+    };
+    build_app_window(app, "main", page)
 }
 
 /// Build a hidden full-app window (`main` or an extra `main-N`) with the page
 /// setup every app window needs.
 fn build_app_window(app: &tauri::AppHandle, label: &str, page: &str) -> Option<tauri::Window> {
+    let title = match standalone_surface(app) {
+        Some("browser") => "Kaze Browser",
+        _ if HAS_BROWSER => "CoolDesk",
+        _ => "CoolDesk Home",
+    };
     let built = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(page.into()))
-        .title("CoolDesk")
-        .inner_size(1400.0, 900.0)
+        .title(title)
+        // Without the browser this window is only CoolDesk Home (settings).
+        .inner_size(if HAS_BROWSER { 1400.0 } else { 900.0 }, if HAS_BROWSER { 900.0 } else { 680.0 })
+        .min_inner_size(if HAS_BROWSER { 0.0 } else { 680.0 }, if HAS_BROWSER { 0.0 } else { 480.0 })
         .resizable(true)
         .fullscreen(false)
         .visible(false)
@@ -596,8 +659,8 @@ fn build_app_window(app: &tauri::AppHandle, label: &str, page: &str) -> Option<t
             {
                 autoresize_main_page(built.as_ref());
                 log_main_page_geometry(&win, "main window created");
-                browser_pane::permissions::install(built.as_ref());
-                browser_pane::webcrypto::install(built.as_ref());
+                webview_permissions::install(built.as_ref());
+                dev_webcrypto::install(built.as_ref());
             }
             Some(win)
         }
@@ -653,8 +716,6 @@ fn attach_main_window_events(window: &tauri::Window) {
             hide_main_window(win.app_handle());
         }
         tauri::WindowEvent::Destroyed => {
-            #[cfg(target_os = "macos")]
-            browser_pane::forget_page_webview(win.label());
             terminal::close_window(win.label());
             if let Some(m) = WINDOW_SPACES.lock().unwrap().as_mut() {
                 m.remove(win.label());
@@ -676,25 +737,73 @@ static MAIN_SHOWN_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// windows (surfaces.rs).
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = ensure_main_window(app) {
+        MAIN_SHOW_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let _ = win.unminimize();
         let _ = win.show();
-        if !MAIN_SHOWN_ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) && !win.is_fullscreen().unwrap_or(false) {
+        if HAS_BROWSER && !MAIN_SHOWN_ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) && !win.is_fullscreen().unwrap_or(false) {
             let _ = win.maximize();
         }
         let _ = win.set_focus();
     }
 }
 
+/// Show the main window for Settings. Without the browser it is only that, so
+/// on macOS it opens over another app's fullscreen Space instead of switching
+/// away from it, and goes back to an ordinary window everywhere else.
+fn show_settings_window(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    if !HAS_BROWSER {
+        let Some(win) = ensure_main_window(app) else { return };
+        if dock::any_fullscreen_space() && !win.is_fullscreen().unwrap_or(false) {
+            MAIN_SHOW_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let _ = win.unminimize();
+            tauri::async_runtime::spawn(surfaces::show_over_fullscreen(app.clone(), win));
+            return;
+        }
+        let _ = app.run_on_main_thread(move || dock::restrict_to_current_space(&win));
+    }
+    show_main_window(app);
+}
+
 /// Open another full-app window on the screen under the cursor. Unlike the
 /// sidebar and dock (one window each, moved to whichever screen you're on),
 /// this leaves the existing windows where they are, so each screen or Space
 /// can keep its own CoolDesk with its own tabs and space.
+/// Whether the app window you're in (the one a New window comes from) is in
+/// macOS full screen. A window opened from it then gets its own full-screen
+/// Space, as Safari's do: shown in that window's Space instead, it sat on
+/// top of the full-screen window (a full-screen window stays beneath the
+/// other windows in its Space), so switching back to it did nothing visible.
+fn opener_is_fullscreen(app: &tauri::AppHandle) -> bool {
+    app.windows().into_iter().any(|(label, w)| {
+        is_app_window(&label) && w.is_focused().unwrap_or(false) && w.is_fullscreen().unwrap_or(false)
+    })
+}
+
+/// Show a just-built extra window: full screen in a Space of its own when it
+/// was opened from a full-screen window, else maximized where you are.
+fn present_new_window(win: &tauri::Window, fullscreen: bool) {
+    let _ = win.show();
+    if fullscreen {
+        let _ = win.set_fullscreen(true);
+    } else if HAS_BROWSER {
+        let _ = win.maximize();
+    }
+    let _ = win.set_focus();
+}
+
 fn open_new_app_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
+    let fullscreen = opener_is_fullscreen(app);
     let n = (2u32..).find(|n| app.get_window(&format!("{EXTRA_WINDOW_PREFIX}{n}")).is_none())?;
     let label = format!("{EXTRA_WINDOW_PREFIX}{n}");
     // `newWindow=1` tells the page to start with fresh tabs instead of
     // whatever an earlier window with this label left behind.
-    let win = build_app_window(app, &label, "pages/index.html?newWindow=1")?;
+    let page = if standalone_surface(app) == Some("browser") {
+        "pages/index.html?browserWindow=1&newWindow=1"
+    } else {
+        "pages/index.html?newWindow=1"
+    };
+    let win = build_app_window(app, &label, page)?;
     if let Some(m) = surfaces::cursor_monitor(app) {
         // Logical coordinates from the monitor's own scale (see
         // `toggle_spotlight` for why physical ones land on the wrong screen
@@ -706,10 +815,8 @@ fn open_new_app_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
         let _ = win.set_size(tauri::LogicalSize::new(w, h));
         let _ = win.set_position(tauri::LogicalPosition::new(px + (pw - w) / 2.0, py + (ph - h) / 2.0));
     }
-    let _ = win.show();
-    let _ = win.maximize();
-    let _ = win.set_focus();
-    log::info!("[Window] opened {label}");
+    present_new_window(&win, fullscreen);
+    log::info!("[Window] opened {label} (fullscreen={fullscreen})");
     app_windows_changed(app);
     Some(win)
 }
@@ -775,17 +882,36 @@ fn app_window_set_space(app: tauri::AppHandle, window: tauri::Window, name: Stri
 /// Bring an app window forward (from its dock / sidebar entry).
 #[tauri::command]
 fn app_window_focus(app: tauri::AppHandle, label: String) -> Result<(), String> {
-    if label == "main" {
-        show_main_window(&app);
-        return Ok(());
-    }
     if !is_app_window(&label) {
         return Err("Not a CoolDesk window".into());
     }
-    let win = app.get_window(&label).ok_or("Window is closed")?;
-    let _ = win.unminimize();
-    let _ = win.show();
-    win.set_focus().map_err(|e| e.to_string())
+    if label != "main" && app.get_window(&label).is_none() {
+        return Err("Window is closed".into());
+    }
+    // On the main thread: window ordering from the IPC thread raced the
+    // calling window keeping focus (the switch from another CoolDesk window
+    // did nothing).
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let win = if label == "main" {
+            show_main_window(&handle);
+            main_window(&handle)
+        } else {
+            handle.get_window(&label)
+        };
+        let Some(win) = win else {
+            log::warn!("[Window] focus {label}: no such window");
+            return;
+        };
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        log::info!(
+            "[Window] focus {label}: visible={:?} minimized={:?} focused={:?}",
+            win.is_visible().ok(), win.is_minimized().ok(), win.is_focused().ok()
+        );
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// × on an entry: main hides to the tray, an extra window closes.
@@ -815,12 +941,84 @@ fn open_new_window(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Hide the main window to the tray (the app keeps running).
-fn hide_main_window(app: &tauri::AppHandle) {
-    if let Some(win) = main_window(app) {
-        let _ = win.hide();
+/// Open the current in-app browser page in its own CoolDesk window. The page
+/// itself remains a guarded browser-pane webview hosted by a local app page.
+#[tauri::command]
+fn open_browser_window(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
+    if !HAS_BROWSER {
+        return Err("CoolDesk has no in-app browser".into());
     }
+    let url = url.unwrap_or_default();
+    if !url.is_empty() {
+        let parsed: tauri::Url = url.parse().map_err(|e| format!("Invalid URL: {e}"))?;
+        if parsed.scheme() != "https" && parsed.scheme() != "http" {
+            return Err("Only http(s) URLs can be opened in the browser window".into());
+        }
+    }
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let fullscreen = opener_is_fullscreen(&handle);
+        let Some(n) = (2u32..).find(|n| handle.get_window(&format!("{EXTRA_WINDOW_PREFIX}{n}")).is_none()) else { return };
+        let label = format!("{EXTRA_WINDOW_PREFIX}{n}");
+        let mut page = String::from("pages/index.html?newWindow=1&browserWindow=1");
+        if !url.is_empty() {
+            page.push_str("&url=");
+            page.push_str(&urlencoding::encode(&url));
+        }
+        if let Some(win) = build_app_window(&handle, &label, &page) {
+            let _ = win.set_title("Kaze Browser");
+            present_new_window(&win, fullscreen);
+            app_windows_changed(&handle);
+        }
+    }).map_err(|e| e.to_string())
 }
+
+/// Hide the main window to the tray (the app keeps running).
+///
+/// macOS: a window hidden while in native fullscreen leaves its fullscreen
+/// Space behind — an empty black screen, with the dock and sidebar (which
+/// join fullscreen Spaces) still sitting on it — and showing it again has to
+/// switch back into that Space. So leave fullscreen first and hide once
+/// macOS has finished the transition back to the desktop.
+fn hide_main_window(app: &tauri::AppHandle) {
+    let Some(win) = main_window(app) else { return };
+    #[cfg(target_os = "macos")]
+    if win.is_fullscreen().unwrap_or(false) {
+        // A second close while still leaving fullscreen: already on its way.
+        if HIDING_AFTER_FULLSCREEN.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let _ = win.set_fullscreen(false);
+        let shown_at = MAIN_SHOW_COUNT.load(std::sync::atomic::Ordering::SeqCst);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            // Off fullscreen, and no display still on a fullscreen Space (the
+            // switch back is animated). Capped: another app's fullscreen
+            // Space on a second display would keep the second check true.
+            while started.elapsed() < std::time::Duration::from_millis(1500)
+                && (win.is_fullscreen().unwrap_or(false) || dock::any_fullscreen_space())
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            // Reopened (dock, tray…) in the meantime: leave it showing.
+            if MAIN_SHOW_COUNT.load(std::sync::atomic::Ordering::SeqCst) == shown_at {
+                let _ = win.hide();
+            }
+            HIDING_AFTER_FULLSCREEN.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+        return;
+    }
+    let _ = win.hide();
+}
+
+/// Bumped by every show_main_window, so a deferred hide can tell it was
+/// reopened meanwhile.
+static MAIN_SHOW_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Set while hide_main_window waits for fullscreen to end.
+#[cfg(target_os = "macos")]
+static HIDING_AFTER_FULLSCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The × on CoolDesk's entry in the sidebar/dock running apps.
 #[tauri::command]
@@ -977,8 +1175,15 @@ fn analytics_payload(
     locale: Option<String>,
     c: PingCounters,
 ) -> serde_json::Value {
+    // Which app this is: the worker keeps CoolDesk and Kaze Browser apart.
+    let product = match standalone_surface(app) {
+        None => "cooldesk",
+        Some("browser") => "kaze-browser",
+        Some(other) => other,
+    };
     serde_json::json!({
         "install_id": get_or_create_install_id(app),
+        "product": product,
         "os": std::env::consts::OS,
         "app_version": current,
         "install_source": install_source(app),
@@ -1181,7 +1386,10 @@ const WINGET_PACKAGE_ID: &str = "CoolDesk.CoolDesk";
 /// moment later still reported success — the UI claimed the update was done
 /// and the caller's fallback never ran.
 #[tauri::command]
-fn run_winget_upgrade() -> Result<(), String> {
+fn run_winget_upgrade(app: tauri::AppHandle) -> Result<(), String> {
+    if standalone_surface(&app).is_some() {
+        return Err("This app has no Winget update channel".into());
+    }
     #[cfg(windows)]
     {
         // Headless pre-flight: `winget list` exits non-zero when nothing
@@ -1227,8 +1435,36 @@ fn run_winget_upgrade() -> Result<(), String> {
 /// `latest.json` already publishes signed `windows-x86_64`, `-nsis` and `-msi`
 /// entries, and the plugin is registered unconditionally — the startup check
 /// has always run on Windows, only the install was stubbed out.
+/// Standalone installers with their own update channel. Kaze Browser checks
+/// and installs from get.kazekit.com/browser/update.json, signed with its own
+/// key (`plugins.updater` in tauri.browser.conf.json); the other standalone
+/// apps have no channel yet.
+fn has_own_update_channel(app: &tauri::AppHandle) -> bool {
+    matches!(standalone_surface(app), None | Some("browser"))
+}
+
+/// What the bundled updater's own feed offers, for an app whose version check
+/// isn't the CoolDesk one (Kaze Browser): `None` when up to date.
+#[tauri::command]
+async fn check_native_update(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
+    if !has_own_update_channel(&app) {
+        return Ok(None);
+    }
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| serde_json::json!({
+        "current": u.current_version,
+        "latest": u.version,
+        "notes": u.body,
+    })))
+}
+
 #[tauri::command]
 async fn install_native_update(app: tauri::AppHandle) -> Result<(), String> {
+    if !has_own_update_channel(&app) {
+        return Err("This app has no automatic update channel".into());
+    }
     use tauri_plugin_updater::UpdaterExt;
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = updater
@@ -1360,7 +1596,15 @@ async fn close_app(_app: tauri::AppHandle, pid: u32, hwnd: Option<i64>) -> Resul
     let pid_opt = if pid != 0 { Some(pid) } else { None };
 
     focus::close_window(hwnd_opt, pid_opt)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    // The last scan may still contain the app we just asked to quit. Drop the
+    // cache so the Dock's immediate follow-up refresh reflects the OS instead
+    // of waiting out the normal scanner TTL.
+    if let Ok(mut ts) = LAST_SCAN.write() {
+        *ts = None;
+    }
+    Ok(())
 }
 
 /// List the UIA tabs of a window (Windows Terminal, File Explorer, ...).
@@ -1438,6 +1682,11 @@ fn folder_display_name(path: String) -> String {
 
 #[tauri::command]
 fn toggle_spotlight(app: tauri::AppHandle) {
+    // The primary CoolDesk window can now host the command palette directly.
+    // Prefer it over the old auxiliary spotlight window so a global shortcut
+    // keeps the current Browse / Multi-view context visible behind the palette.
+    // Only the in-app browser has that palette; CoolDesk always uses the
+    // spotlight window.
     if let Some(window) = app.get_webview_window("spotlight") {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
@@ -1581,7 +1830,7 @@ fn toggle_spotlight(app: tauri::AppHandle) {
             {
                 let window_for_appkit = window.as_ref().window();
                 let _ = app.run_on_main_thread(move || {
-                    dock::promote_spotlight_over_fullscreen_spaces(&window_for_appkit);
+                    dock::promote_overlay_over_fullscreen_spaces(&window_for_appkit);
                     dock::show_over_fullscreen_spaces(&window_for_appkit);
                 });
             }
@@ -1640,7 +1889,13 @@ fn spotlight_run_in_terminal(app: tauri::AppHandle, command: String) -> Result<(
     if let Some(window) = app.get_webview_window("spotlight") {
         let _ = window.hide();
     }
-    show_main_window(&app);
+    if HAS_BROWSER {
+        show_main_window(&app);
+    } else {
+        // The sidebar's shell takes it (see useSpotlightRuns).
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move { surfaces::show_standalone(handle, "sidebar".into()).await; });
+    }
     let _ = app.emit("spotlight-run-in-terminal", ());
     Ok(())
 }
@@ -1648,6 +1903,26 @@ fn spotlight_run_in_terminal(app: tauri::AppHandle, command: String) -> Result<(
 #[tauri::command]
 fn take_terminal_run() -> Option<String> {
     PENDING_TERMINAL_RUN.lock().unwrap().take()
+}
+
+// Settings section ("general", "appearance", …) the spotlight's `/settings`
+// commands asked the main window to open — same pending-slot handoff as
+// PENDING_TERMINAL_RUN (see `useSpotlightSettings` in settingsNav.js).
+static PENDING_SETTINGS_OPEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+fn spotlight_open_settings(app: tauri::AppHandle, section: Option<String>) {
+    *PENDING_SETTINGS_OPEN.lock().unwrap() = Some(section.unwrap_or_else(|| if HAS_BROWSER { "general" } else { "home" }.into()));
+    if let Some(window) = app.get_webview_window("spotlight") {
+        let _ = window.hide();
+    }
+    show_settings_window(&app);
+    let _ = app.emit("spotlight-open-settings", ());
+}
+
+#[tauri::command]
+fn take_settings_open() -> Option<String> {
+    PENDING_SETTINGS_OPEN.lock().unwrap().take()
 }
 
 #[tauri::command]
@@ -1669,6 +1944,9 @@ fn hide_spotlight(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn set_spotlight_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<serde_json::Value, String> {
+    if standalone_surface(&app) == Some("browser") {
+        return Err("Kaze Browser has no global Spotlight shortcut".into());
+    }
     use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
     let shortcut_str = if shortcut.trim().is_empty() { "Alt+K".to_string() } else { shortcut.trim().to_string() };
@@ -1937,7 +2215,11 @@ fn shell_single_quote(s: &str) -> String {
 /// window, in the given working directory, so the user can watch its output. Used by the
 /// clickable command pills in the CoolDesk workspace panel.
 #[tauri::command]
-async fn run_project_command(command: String, cwd: Option<String>) -> Result<(), String> {
+async fn run_project_command(
+    command: String,
+    cwd: Option<String>,
+    #[cfg_attr(not(target_os = "windows"), allow(unused_variables))] power_shell: Option<bool>,
+) -> Result<(), String> {
     if command.trim().is_empty() {
         return Err("Empty command".into());
     }
@@ -1956,8 +2238,16 @@ async fn run_project_command(command: String, cwd: Option<String>) -> Result<(),
         // OS (`current_dir`) rather than a shell `cd /d "<path>"`, so the project path
         // never passes through cmd's quote parser — which mishandles the `\"`-escaped
         // quotes Rust emits for an embedded path, producing "syntax is incorrect".
-        let mut c = std::process::Command::new("cmd");
-        c.arg("/k").arg(&command).creation_flags(CREATE_NEW_CONSOLE);
+        let mut c = if power_shell.unwrap_or(false) {
+            let mut shell = std::process::Command::new("powershell.exe");
+            shell.args(["-NoLogo", "-NoExit", "-Command", &command]);
+            shell
+        } else {
+            let mut shell = std::process::Command::new("cmd");
+            shell.args(["/k", &command]);
+            shell
+        };
+        c.creation_flags(CREATE_NEW_CONSOLE);
         if !dir.is_empty() {
             c.current_dir(&dir);
         }
@@ -1996,17 +2286,14 @@ async fn run_project_command(command: String, cwd: Option<String>) -> Result<(),
         } else {
             format!("cd {} && {}", shell_single_quote(&dir), command)
         };
+        let script = format!("{full}; exec bash");
         let spawned = std::process::Command::new("x-terminal-emulator")
-            .arg("-e")
-            .arg(format!("bash -c \"{}; exec bash\"", full))
+            .args(["-e", "bash", "-c", &script])
             .spawn()
             .is_ok();
         if !spawned {
             std::process::Command::new("gnome-terminal")
-                .arg("--")
-                .arg("bash")
-                .arg("-c")
-                .arg(format!("{}; exec bash", full))
+                .args(["--", "bash", "-c", &script])
                 .spawn()
                 .map_err(|e| e.to_string())?;
         }
@@ -2643,7 +2930,7 @@ async fn get_user_places() -> Vec<FrequentFolder> {
 
 /// Find the process(es) listening on a TCP port and force-kill them.
 /// Windows: `netstat -ano` → parse LISTENING rows → `taskkill /F /PID`.
-/// macOS/Linux: `lsof -ti tcp:PORT` → `kill -9`.
+/// macOS/Linux: `lsof -t -iTCP:PORT -sTCP:LISTEN` → `kill -9`.
 /// Returns a human-readable summary; errors only when nothing could be killed.
 #[tauri::command]
 async fn kill_process_on_port(port: u16) -> Result<String, String> {
@@ -2717,9 +3004,11 @@ async fn kill_process_on_port(port: u16) -> Result<String, String> {
 
     #[cfg(not(target_os = "windows"))]
     {
-        // lsof -ti returns one PID per line for processes with the port open.
+        // One PID per line. Listeners only: without -sTCP:LISTEN lsof also
+        // names every process connected to the port, so stopping a dev server
+        // killed the browser (or our own WebKit network process) showing it.
         let output = std::process::Command::new("lsof")
-            .args(["-ti", &format!("tcp:{port}")])
+            .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
             .output()
             .map_err(|e| format!("Failed to run lsof: {e}"))?;
 
@@ -2973,7 +3262,10 @@ fn guard_remote_webviews<R: tauri::Runtime>(
 ) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let label = invoke.message.webview_ref().label();
-        if label.starts_with("webapp-") || label.starts_with(browser_pane::LABEL_PREFIX) {
+        if label.starts_with("webapp-")
+            || label.starts_with(browser_pane::LABEL_PREFIX)
+            || label.starts_with(browser_pane::popup::LABEL_PREFIX)
+        {
             invoke.resolver.reject("Command not available to web content");
             return true;
         }
@@ -2993,9 +3285,31 @@ pub fn run() {
         }
         // When a second instance is launched, show the main window of the first
         // (creating it if the first instance came up headless via autostart).
-        show_main_window(app);
+        show_primary_ui(app);
+        // `kaze-browser https://…` while it's running: open the page in a new
+        // tab, as browsers do (also how the release checks open their test
+        // pages without typing; docs/RELEASE_TESTING.md).
+        if let Some(url) = args.iter().skip(1).find(|a| a.starts_with("https://") || a.starts_with("http://")) {
+            if url::Url::parse(url).is_ok() {
+                let _ = app.emit("browse-open-url", url.clone());
+            }
+        }
     }))
+    // Right after single-instance (a second launch has exited by now) and
+    // before any window: empty WebKit's storage logs that grew past a few MB
+    // while the last run held them open (webkit_logs.rs).
+    .plugin(webkit_logs::plugin())
     .plugin(tauri_plugin_dialog::init())
+    // A page of ours (re)loading: its shells wait for it to ask for them
+    // back instead of dying with the old page (terminal.rs page_loading),
+    // and its panes' open upload requests are cancelled (uploads.rs).
+    .on_page_load(|webview, payload| {
+        if matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
+            && !webview.label().starts_with("browser-pane-")
+        {
+            terminal::page_loading(webview.label());
+        }
+    })
     // Native file drag-out from the file manager (see FileManager.jsx onItemDrag).
     .plugin(tauri_plugin_drag::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
@@ -3005,9 +3319,13 @@ pub fn run() {
         Some(vec![ARG_AUTOSTART]),
     ))
     .invoke_handler(guard_remote_webviews(tauri::generate_handler![
+        apple_intelligence::apple_intelligence_status,
+        apple_intelligence::apple_intelligence_respond,
         web_suggest,
+        web_search::web_search,
         main_window_hide,
         open_new_window,
+        open_browser_window,
         app_windows_list,
         app_window_set_space,
         app_window_focus,
@@ -3026,6 +3344,8 @@ pub fn run() {
         take_spotlight_edit,
         spotlight_run_in_terminal,
         take_terminal_run,
+        spotlight_open_settings,
+        take_settings_open,
         hide_spotlight,
         set_spotlight_shortcut,
         launch_app,
@@ -3052,6 +3372,7 @@ pub fn run() {
         set_analytics_enabled,
         run_winget_upgrade,
         install_native_update,
+        check_native_update,
         kill_process_on_port,
         list_listening_ports,
         kill_process,
@@ -3060,8 +3381,11 @@ pub fn run() {
         surfaces::dock_expand,
         surfaces::dock_collapse,
         surfaces::dock_set_size,
+        surfaces::dock_set_preferences,
         surfaces::dock_resize,
         surfaces::dock_set_bar_content_width,
+        surfaces::dock_set_bar_glass,
+        surfaces::dock_glass_is_solid,
         surfaces::dock_get_state,
         surfaces::dock_open_main,
         ai_cli::ai_cli_run,
@@ -3082,28 +3406,52 @@ pub fn run() {
         folder_index::folder_index_reindex,
         folder_index::folder_index_reindex_all,
         preview::preview_text_file,
+        preview::read_editable_text_file,
+        project_commands::discover_command_projects,
+        project_commands::scan_project_commands,
+        project_commands::validate_project_command_cwd,
+        project_run_history::project_run_record,
+        project_run_history::project_run_record_port,
+        project_run_history::project_run_list,
+        preview::save_edited_text_file,
         preview::preview_image_file,
         preview::preview_pdf_file,
-        browser_pane::browser_pane_open,
-        browser_pane::browser_pane_set_bounds,
-        browser_pane::browser_pane_nav,
-        browser_pane::browser_pane_kill,
-        browser_pane::browser_pane_stop_capture,
-        browser_pane::site_permissions_get,
-        browser_pane::site_permissions_set,
-        browser_pane::browser_pane_set_adblock,
-        browser_pane::browser_pane_set_zoom,
-        browser_pane::stats::browser_pane_stats,
+        perf::perf_snapshot,
+        perf::perf_scoped,
+        perf::perf_apps,
+        perf::perf_folders,
+        file_ops::file_rename,
+        file_ops::file_duplicate,
+        file_ops::file_copy,
+        file_ops::file_move,
+        file_ops::file_create,
+        file_ops::file_trash,
+        file_ops::file_reveal,
         archive::archive_list,
+        video_compat::video_stream_open,
+        video_compat::video_stream_read,
+        video_compat::video_stream_close,
+        video_compat::video_duration,
+        video_compat::video_poster,
+        video_compat::video_codec,
         archive::archive_extract,
         archive::archive_extract_entry,
         archive::archive_compress,
         terminal::terminal_open,
+        terminal::terminal_output_position,
+        terminal::terminal_restore_output,
+        terminal::terminal_commit_link,
+        terminal::terminal_servers,
+        terminal::terminal_share,
+        terminal::terminal_agents,
+        terminal::terminal_overview,
         terminal::terminal_write,
         terminal::terminal_resize,
         terminal::terminal_focus,
         terminal::terminal_close,
         shelf::shelf_list,
+        browser_history_store::browser_history_store,
+        browser_history_store::browser_history_list,
         shelf::shelf_add_text,
         shelf::shelf_add_bytes,
         shelf::shelf_import,
@@ -3122,7 +3470,12 @@ pub fn run() {
         clipboard::clipboard_remove,
         clipboard::clipboard_clear,
         clipboard::clipboard_save_to_shelf,
+        clipboard::clipboard_upload_file,
+        sidecar::mcp_guide::mcp_tool_docs,
+        mcp_project::mcp_project_add,
+        mcp_project::mcp_project_status,
         vault::vault_status,
+        system::user_first_name,
         vault::vault_set_enabled,
         vault::vault_create,
         vault::vault_unlock,
@@ -3132,22 +3485,20 @@ pub fn run() {
         vault::vault_get,
         vault::vault_save,
         vault::vault_delete,
+        workspace_keys::workspace_key_set,
+        workspace_keys::workspace_key_delete,
+        workspace_keys::workspace_key_status,
         vault::vault_copy,
         vault::vault_generate,
         annotations::highlights_list,
         annotations::highlights_update,
         annotations::highlights_delete,
-        browser_pane::tools::browser_pane_highlight_focus,
-        browser_pane::tools::browser_pane_find,
-        browser_pane::tools::page_dark_hosts,
-        browser_pane::tools::browser_pane_set_dark,
-        browser_pane::tools::browser_pane_screenshot,
-        browser_pane::tools::browser_pane_clip,
-        browser_pane::browser_pane_adblock_supported,
-        browser_pane::browser_pane_close
-    ]))
+        ]))
     .setup(|app| {
-      browser_pane::adblock::prepare(app.handle());
+      let primary_surface = standalone_surface(app.handle());
+      if primary_surface.is_some() {
+          sidecar::storage::use_standalone_storage(app.path().app_data_dir()?);
+      }
       // No instance was running, so `--quit` reached us as the primary. Exit
       // before spawning the sidecar or a window — otherwise the uninstaller's
       // shutdown request would leave a brand-new process running.
@@ -3178,21 +3529,30 @@ pub fn run() {
       app.handle().plugin(
         tauri_plugin_log::Builder::default()
           .level(log::LevelFilter::Info)
+          // The plugin's default is one 40 KB file: a single release check
+          // (or an hour of browsing) overflowed it and lost what came first.
+          .max_file_size(2_000_000)
+          .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
           .targets([
             tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
             tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir { file_name: None }),
           ])
           .build(),
       )?;
+      webkit_logs::report();
 
       // Clipboard history watcher — idle until the user turns it on.
       clipboard::start(app.handle().clone());
       // Password vault: settings + idle auto-lock.
       vault::start(app.handle().clone());
 
+      // The performance monitor's handle for the sidecar's MCP tools.
+      perf::init(app.handle());
+
       // Spawn Rust Sidecar Server (replaces Node.js sidecar)
-      tauri::async_runtime::spawn(async {
-          if let Err(e) = sidecar::start_server().await {
+      let browser_only = primary_surface == Some("browser");
+      tauri::async_runtime::spawn(async move {
+          if let Err(e) = sidecar::start_server(browser_only).await {
               log::error!("[Sidecar] Server failed: {}", e);
           }
       });
@@ -3245,6 +3605,9 @@ pub fn run() {
       let update_handle = app.handle().clone();
       let update_delay = if autostarted { 90 } else { 0 };
       tauri::async_runtime::spawn(async move {
+          if standalone_surface(&update_handle).is_some() {
+              return;
+          }
           if update_delay > 0 {
               tokio::time::sleep(std::time::Duration::from_secs(update_delay)).await;
           }
@@ -3263,8 +3626,22 @@ pub fn run() {
       });
 
       // Sidebar and dock windows: restore whichever the user left on, and start
-      // the watchers that keep them placed (see surfaces.rs).
-      surfaces::setup(app.handle());
+      // the watchers that keep them placed (see surfaces.rs). The standalone
+      // Browser is a normal app window and has no dock surfaces to manage.
+      // The standalone Spotlight has no dock surfaces either.
+      let has_dock_surfaces = !matches!(primary_surface, Some("browser") | Some("spotlight"));
+      if has_dock_surfaces {
+          surfaces::setup(app.handle());
+      }
+      if let Some(surface) = primary_surface.filter(|_| has_dock_surfaces) {
+          let handle = app.handle().clone();
+          let surface = surface.to_string();
+          tauri::async_runtime::spawn(async move {
+              if let Err(error) = surfaces::start_standalone(handle, surface.clone()).await {
+                  log::error!("[Startup] Could not start standalone {surface}: {error}");
+              }
+          });
+      }
 
 
       // Cross-platform: sweep linked folders (Settings → Folders & Index) for
@@ -3285,7 +3662,9 @@ pub fn run() {
       // headless in the tray (the sidebar/dock handles, if on, are already up) and
       // pre-warm the webview once the login storm has settled, so the first tray
       // click is still instant.
-      if autostarted {
+      if primary_surface == Some("browser") {
+          show_main_window(app.handle());
+      } else if autostarted && primary_surface.is_none() {
           let prewarm_handle = app.handle().clone();
           tauri::async_runtime::spawn(async move {
               tokio::time::sleep(std::time::Duration::from_secs(60)).await;
@@ -3296,34 +3675,82 @@ pub fn run() {
                   }
               });
           });
-      } else {
+      } else if primary_surface.is_none() && HAS_BROWSER {
           show_main_window(app.handle());
+      } else if primary_surface.is_none() {
+          // Hidden, but loaded: its page runs the backups and the first-run
+          // tour, and Settings opens at once.
+          ensure_main_window(app.handle());
+          show_primary_ui(app.handle());
+      } else if primary_surface == Some("spotlight") && !autostarted {
+          // Opened by hand: show the spotlight once so the app isn't silent
+          // (after that it lives behind the hotkey and the tray).
+          toggle_spotlight(app.handle().clone());
+      }
+
+      // Menu bar: File → New Window (⌘N) for the apps that have full windows
+      // (the desktop app and the standalone Browser). It was only in the
+      // tray, and only for the desktop app. Its own id, so the tray's
+      // "new_window" (also delivered to app-level menu handlers) can't fire
+      // it a second time. macOS only: on Windows/Linux an app menu becomes a
+      // menu bar inside every window, the borderless panels included.
+      #[cfg(target_os = "macos")]
+      if HAS_BROWSER && matches!(primary_surface, None | Some("browser")) {
+          let menu = Menu::default(app.handle())?;
+          let file_menu = menu.items()?.into_iter().find_map(|item| match item {
+              tauri::menu::MenuItemKind::Submenu(sub) if sub.text().ok().as_deref() == Some("File") => Some(sub),
+              _ => None,
+          });
+          if let Some(file_menu) = file_menu {
+              let new_window = MenuItem::with_id(app, "file_new_window", "New Window", true, Some("CmdOrCtrl+N"))?;
+              let sep = tauri::menu::PredefinedMenuItem::separator(app)?;
+              file_menu.insert(&new_window, 0)?;
+              file_menu.insert(&sep, 1)?;
+          }
+          app.set_menu(menu)?;
+          app.on_menu_event(|app, event| {
+              if event.id().as_ref() == "file_new_window" {
+                  open_new_app_window(app);
+              }
+          });
       }
 
       // System tray icon — lets users show/hide the full app, toggle the
       // sidebar and dock windows, and quit cleanly. The Sidebar / Dock check
       // items double as the always-reachable recovery path for a panel that
       // ends up stuck or off-screen (its own controls would be too).
-      let show_item = MenuItem::with_id(app, "show", "Show CoolDesk", true, None::<&str>)?;
-      let new_window_item = MenuItem::with_id(app, "new_window", "New Window", true, None::<&str>)?;
-      let (sidebar_item, bar_item) = surfaces::tray_items(app)?;
+      let (show_label, tray_tooltip) = app_mode::tray_labels(primary_surface);
+      let show_item = MenuItem::with_id(app, "show", show_label, true, None::<&str>)?;
       let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-      let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
-      let sep2 = tauri::menu::PredefinedMenuItem::separator(app)?;
-      let tray_menu = Menu::with_items(
-          app,
-          &[&show_item, &new_window_item, &sep1, &sidebar_item, &bar_item, &sep2, &quit_item],
-      )?;
+      let tray_menu = if primary_surface.is_some() {
+          let sep = tauri::menu::PredefinedMenuItem::separator(app)?;
+          Menu::with_items(app, &[&show_item, &sep, &quit_item])?
+      } else if !HAS_BROWSER {
+          // Home holds the workspaces and every setting; the sidebar and dock
+          // stay here as quick switches.
+          let home_item = MenuItem::with_id(app, "home", "CoolDesk Home", true, None::<&str>)?;
+          let (sidebar_item, bar_item) = surfaces::tray_items(app)?;
+          let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
+          let sep2 = tauri::menu::PredefinedMenuItem::separator(app)?;
+          Menu::with_items(app, &[&home_item, &sep1, &sidebar_item, &bar_item, &sep2, &quit_item])?
+      } else {
+          let new_window_item = MenuItem::with_id(app, "new_window", "New Window", true, None::<&str>)?;
+          let (sidebar_item, bar_item) = surfaces::tray_items(app)?;
+          let sep1 = tauri::menu::PredefinedMenuItem::separator(app)?;
+          let sep2 = tauri::menu::PredefinedMenuItem::separator(app)?;
+          Menu::with_items(app, &[&show_item, &new_window_item, &sep1, &sidebar_item, &bar_item, &sep2, &quit_item])?
+      };
 
       TrayIconBuilder::new()
           .icon(app.default_window_icon().unwrap().clone())
           .menu(&tray_menu)
-          .tooltip("CoolDesk")
+          .tooltip(tray_tooltip)
           .on_menu_event(|app, event| match event.id.as_ref() {
-              "show" => show_main_window(app),
+              "show" => show_primary_ui(app),
               "new_window" => {
                   open_new_app_window(app);
               }
+              "home" => spotlight_open_settings(app.clone(), None),
               "quit" => app.exit(0),
               id => {
                   surfaces::handle_tray_menu(app, id);
@@ -3334,6 +3761,10 @@ pub fn run() {
                   let app = tray.app_handle();
                   // `is_visible` on a not-yet-created window is treated as
                   // hidden, so a headless autostart falls through to "open it".
+                  if standalone_surface(app).is_some() || !HAS_BROWSER {
+                      show_primary_ui(app);
+                      return;
+                  }
                   let visible = app
                       .get_window("main")
                       .and_then(|w| w.is_visible().ok())
@@ -3347,9 +3778,10 @@ pub fn run() {
           })
           .build(app)?;
 
+      if primary_surface.is_none() || primary_surface == Some("spotlight") {
       // Register Global Shortcut — load saved shortcut or default to Alt+K
       let saved_shortcut = {
-          let data = sidecar::storage::load_data();
+          let data = sidecar::storage::peek_data();
           data.settings.get("spotlightShortcut")
               .and_then(|v| v.as_str())
               .unwrap_or("Alt+K")
@@ -3371,23 +3803,28 @@ pub fn run() {
       // Err becomes an unwind across tao's ObjC delegate, which aborts the
       // process outright (Rust panics can't cross that FFI boundary). Fall
       // back to Alt+K and keep starting instead.
-      let register_result = app.global_shortcut().on_shortcut(startup_shortcut.as_str(), {
-          let handle = handle.clone();
-          move |_app, _shortcut, event| {
-              if event.state == ShortcutState::Pressed {
-                  toggle_spotlight(handle.clone());
-              }
-          }
-      });
-      if let Err(e) = register_result {
-          log::error!("[Shortcut] Saved shortcut '{}' failed to register: {}. Falling back to Alt+K.", startup_shortcut, e);
-          if startup_shortcut != "Alt+K" {
-              app.global_shortcut().on_shortcut("Alt+K", move |_app, _shortcut, event| {
+      // Kaze Browser has no system-wide Spotlight (its search is in-app,
+      // ⌘/), so it never claims a global key such as Alt+K.
+      if standalone_surface(app.handle()) != Some("browser") {
+          let register_result = app.global_shortcut().on_shortcut(startup_shortcut.as_str(), {
+              let handle = handle.clone();
+              move |_app, _shortcut, event| {
                   if event.state == ShortcutState::Pressed {
                       toggle_spotlight(handle.clone());
                   }
-              }).map_err(|e| format!("Failed to register fallback shortcut 'Alt+K': {}", e))?;
+              }
+          });
+          if let Err(e) = register_result {
+              log::error!("[Shortcut] Saved shortcut '{}' failed to register: {}. Falling back to Alt+K.", startup_shortcut, e);
+              if startup_shortcut != "Alt+K" {
+                  app.global_shortcut().on_shortcut("Alt+K", move |_app, _shortcut, event| {
+                      if event.state == ShortcutState::Pressed {
+                          toggle_spotlight(handle.clone());
+                      }
+                  }).map_err(|e| format!("Failed to register fallback shortcut 'Alt+K': {}", e))?;
+              }
           }
+      }
       }
 
       // Grant the spotlight window permission to render over other apps'
@@ -3402,7 +3839,7 @@ pub fn run() {
       // fullscreen app until a second, later toggle happened to win the race.
       #[cfg(target_os = "macos")]
       if let Some(spotlight) = app.get_webview_window("spotlight") {
-          dock::promote_spotlight_over_fullscreen_spaces(&spotlight.as_ref().window());
+          dock::promote_overlay_over_fullscreen_spaces(&spotlight.as_ref().window());
       }
 
       Ok(())
@@ -3416,7 +3853,7 @@ pub fn run() {
         // too, so it's true even while the main window is hidden.
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = event {
-            show_main_window(_app_handle);
+            show_primary_ui(_app_handle);
         }
         if let tauri::RunEvent::Exit = event {
             // Glued --app browser windows aren't our children — close them

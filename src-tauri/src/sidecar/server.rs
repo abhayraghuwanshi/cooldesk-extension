@@ -18,7 +18,11 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 
-const PORT: u16 = 4545;
+pub(crate) fn port() -> u16 {
+    option_env!("COOL_DESK_SIDECAR_PORT")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(4545)
+}
 // Max size of a single inbound WebSocket message. Real sync payloads are batched
 // JSON (notes/urls/tabs as arrays) and stay well under this; the cap bounds the
 // memory a single frame can force the server to allocate.
@@ -57,7 +61,7 @@ impl Drop for WsConnGuard {
 }
 
 /// Start the sidecar server
-pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+pub async fn start_server(browser_only: bool) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Create broadcast channel for WebSocket messages
     let (ws_tx, _) = broadcast::channel::<String>(100);
 
@@ -200,6 +204,7 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Syn
     // TODO: Replace YOUR_EXTENSION_ID with your actual Chrome extension ID
     let allowed_origins: Vec<HeaderValue> = trusted_origins()
         .into_iter()
+        .filter(|origin| !browser_only || !is_extension_origin(origin))
         .map(|o| o.parse().unwrap())
         .collect();
 
@@ -215,6 +220,10 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Syn
         .route("/health", get(health))
         // Read-only MCP tools for the /agent chat (see mcp.rs)
         .route("/mcp", post(crate::sidecar::mcp::mcp_post).get(crate::sidecar::mcp::mcp_other).delete(crate::sidecar::mcp::mcp_other))
+        // Same tools plus workspace editing, for an agent the user drives
+        // directly (Claude Code). Edits run in the app via applyActions.
+        .route("/mcp/edit", post(crate::sidecar::mcp::mcp_edit_post).get(crate::sidecar::mcp::mcp_other).delete(crate::sidecar::mcp::mcp_other))
+        .route("/mcp/app-result", post(crate::sidecar::mcp::app_result))
         // App search (for testing recommendations)
         .route("/search", get(search_apps))
         .route("/browser-history", get(search_browser_history))
@@ -261,6 +270,7 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Syn
         .route("/sync", post(post_sync))
         // WebSocket
         .route("/ws", get(ws_handler))
+        .route("/ws/tabs", get(ws_tabs_handler))
         // Fallback for root WebSocket connection
         .route("/", get(ws_handler))
         // LLM specific endpoints
@@ -273,6 +283,8 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Syn
         .route("/llm/enhance-url", post(llm_enhance_url))
         .route("/llm/suggest-workspaces", post(llm_suggest_workspaces))
         .route("/llm/parse-command", post(llm_parse_command));
+
+    // Agents driving browser tabs; needs the agent token (see browser_mcp.rs)
 
     // LLM v2 Agent endpoints (only compiled when llm feature is enabled)
     #[cfg(feature = "llm")]
@@ -313,13 +325,34 @@ pub async fn start_server() -> Result<(), Box<dyn std::error::Error + Send + Syn
         .layer(cors)
         .with_state(state);
 
-    let addr = format!("127.0.0.1:{}", PORT);
+    let app = if browser_only {
+        app.layer(axum::middleware::from_fn(reject_extension_origin))
+    } else {
+        app
+    };
+    let addr = format!("127.0.0.1:{}", port());
     log::info!("[Sidecar] Server running on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(listener, app).await?;
 
     Ok(())
+}
+
+fn is_extension_origin(origin: &str) -> bool {
+    origin.starts_with("chrome-extension://") || origin.starts_with("moz-extension://")
+}
+
+async fn reject_extension_origin(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if request.headers().get(header::ORIGIN).and_then(|origin| origin.to_str().ok())
+        .is_some_and(is_extension_origin)
+    {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
 }
 
 /// Origins allowed to talk to the sidecar, over HTTP (CORS) and WebSocket
@@ -339,6 +372,14 @@ fn trusted_origins() -> Vec<&'static str> {
     origins.extend([
         "http://localhost:5173", // Vite dev server
         "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://localhost:5175",
+        "http://127.0.0.1:5175",
+        "http://localhost:5176",
+        "http://127.0.0.1:5176",
+        "http://localhost:5177", // spotlight variant (vite.config.js devPort)
+        "http://127.0.0.1:5177",
         "http://localhost:1420", // Tauri dev
         "http://127.0.0.1:1420",
     ]);
@@ -364,6 +405,23 @@ async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
+    upgrade_ws(headers, ws, state, false)
+}
+
+async fn ws_tabs_handler(
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+) -> impl IntoResponse {
+    upgrade_ws(headers, ws, state, true)
+}
+
+fn upgrade_ws(
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+    state: Arc<AppState>,
+    tabs_only: bool,
+) -> axum::response::Response {
     // Check origin for WebSocket connections
     if !is_allowed_origin(&headers) {
         log::warn!("[Sidecar] WebSocket connection rejected - invalid origin: {:?}",
@@ -372,12 +430,12 @@ async fn ws_handler(
     }
 
     ws.max_message_size(WS_MAX_PAYLOAD)
-        .on_upgrade(move |socket| handle_ws_connection(socket, state))
+        .on_upgrade(move |socket| handle_ws_connection(socket, state, tabs_only))
         .into_response()
 }
 
 /// Handle individual WebSocket connection
-async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>) {
+async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>, tabs_only: bool) {
     // Bound concurrent connections. The guard lives for the whole handler (held
     // across the select! below) and releases the slot on drop.
     let _conn_guard = match WsConnGuard::try_acquire() {
@@ -405,7 +463,7 @@ async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>) {
     let mut broadcast_rx = state.ws_broadcast.subscribe();
 
     // Send initial sync state with client ID so client knows its identity
-    {
+    if !tabs_only {
         let data = state.sync_data.read().await;
         log::info!("[Sidecar] Sending initial sync-state to {}: {} notes, {} workspaces, {} tabs, {} urls, {} pins, {} urlNotes",
             client_id, data.notes.len(), data.workspaces.len(), data.tabs.len(),
@@ -430,6 +488,12 @@ async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>) {
     // Spawn task to forward broadcasts to this client
     let mut send_task = tokio::spawn(async move {
         while let Ok(msg) = broadcast_rx.recv().await {
+            if tabs_only {
+                let Ok(frame) = serde_json::from_str::<WsMessage>(&msg) else { continue };
+                if !matches!(frame.msg_type.as_str(), "request-tabs" | "jump-to-tab" | "close-tab" | "native-focus-done") {
+                    continue;
+                }
+            }
             if sender.send(Message::Text(msg.into())).await.is_err() {
                 break;
             }
@@ -461,7 +525,7 @@ async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>) {
                     );
                     continue;
                 }
-                handle_ws_message(&state_clone, &client_id_for_recv, &text).await;
+                handle_ws_message(&state_clone, &client_id_for_recv, &text, tabs_only).await;
             }
         }
     });
@@ -509,7 +573,7 @@ async fn handle_ws_connection(socket: WebSocket, state: Arc<AppState>) {
 }
 
 /// Handle incoming WebSocket message
-async fn handle_ws_message(state: &Arc<AppState>, client_id: &str, text: &str) {
+async fn handle_ws_message(state: &Arc<AppState>, client_id: &str, text: &str, tabs_only: bool) {
     let msg: WsMessage = match serde_json::from_str(text) {
         Ok(m) => m,
         Err(e) => {
@@ -517,6 +581,10 @@ async fn handle_ws_message(state: &Arc<AppState>, client_id: &str, text: &str) {
             return;
         }
     };
+
+    if tabs_only && !matches!(msg.msg_type.as_str(), "push-tabs" | "request-native-focus") {
+        return;
+    }
 
     log::debug!("[Sidecar] Message from {}: type={}", client_id, msg.msg_type);
 

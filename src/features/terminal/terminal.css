@@ -8,11 +8,11 @@
   margin: 0 8px 8px;
   border-radius: 12px;
   overflow: hidden;
-  background: #0d0f16;
+  background: var(--terminal-background, #0d0f16);
 }
 
 body.bg-white-cred .term-body {
-  background: #fbfbfc;
+  background: var(--terminal-background, #fbfbfc);
 }
 
 /* xterm measures this box; the padding keeps text off the rounded edge. */
@@ -31,6 +31,50 @@ body.bg-white-cred .term-body {
   scrollbar-width: thin;
   background-color: transparent !important;
 }
+
+.term-root .term-block-trigger,
+.term-root .term-command-actions button {
+  border: 1px solid var(--bv-line);
+  border-radius: 6px;
+  background: var(--bv-header-surface);
+  color: var(--bv-text);
+  box-shadow: none;
+  font: 12px var(--ui-font);
+  cursor: pointer;
+}
+
+.term-root .term-block-trigger {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  opacity: .45;
+  pointer-events: auto;
+}
+.term-root .term-block-trigger:is(:hover, :focus-visible, [data-failed="true"]) { opacity: 1; }
+.term-root .term-block-trigger[data-failed="true"] { color: #fca5a5; }
+
+.term-command-actions {
+  position: absolute;
+  z-index: 5;
+  right: 14px;
+  bottom: 14px;
+  width: min(340px, calc(100% - 28px));
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--bv-line);
+  border-radius: 10px;
+  background: var(--bv-field);
+  color: var(--bv-text);
+  font: 12px/1.45 var(--ui-font);
+}
+.term-command-actions header, .term-command-buttons { display: flex; align-items: center; gap: 6px; }
+.term-command-actions header { justify-content: space-between; font-weight: 650; }
+.term-command-actions button { padding: 4px 7px; }
+.term-command-actions button:hover { background: var(--bv-hover); }
+.term-command-actions button:disabled { opacity: .45; cursor: default; }
+.term-command-buttons { flex-wrap: wrap; margin-top: 8px; }
+.term-command-folder { display: block; color: var(--bv-dim); overflow-wrap: anywhere; }
+.term-command-actions p { margin: 8px 0 0; }
 
 .term-address-icon {
   color: var(--bv-good);
@@ -110,4 +154,155 @@ body.bg-white-cred .term-body {
 
 .sh-card .term-body {
   border-radius: 10px;
+}
+
+/* Find in the scrollback (TerminalSearch.jsx): over the output's top right. */
+.term-find {
+  position: absolute;
+  z-index: 6;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(380px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 3px 3px 3px 9px;
+  border: 1px solid var(--bv-line);
+  border-radius: 9px;
+  /* Opaque: it sits on the output (--bv-field is see-through). */
+  background: var(--bv-popover, #10121c);
+  color: var(--bv-text);
+  font: 12px var(--ui-font);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.term-find-icon { flex: none; font-size: 11px; color: var(--bv-dim); }
+.term-find input {
+  flex: 1;
+  min-width: 48px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: 12px var(--mono-font, "SF Mono", Menlo, monospace);
+}
+.term-find-count {
+  flex: none;
+  padding: 0 4px;
+  color: var(--bv-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.term-find-count.is-invalid { color: #f87171; }
+.term-find-toggle,
+.term-find-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bv-dim);
+  font: 600 11px var(--ui-font);
+  cursor: pointer;
+}
+.term-find-toggle { font-family: var(--mono-font, "SF Mono", Menlo, monospace); }
+.term-find-toggle:hover,
+.term-find-btn:hover:not(:disabled) { background: var(--bv-hover); color: var(--bv-text); }
+.term-find-toggle.is-on { border-color: var(--bv-accent, #60a5fa); color: var(--bv-text); }
+.term-find-btn:disabled { opacity: .4; cursor: default; }
+.term-find-toggle:focus-visible,
+.term-find-btn:focus-visible { outline: 2px solid var(--bv-accent, #60a5fa); outline-offset: 1px; }
+
+/* The docked sidebar's shell is a few dozen columns wide: the count goes
+   before the input does. */
+.sh-card .term-find { top: 6px; right: 6px; width: calc(100% - 12px); }
+.sh-card .term-find-count { display: none; }
+
+/* Dev servers running in this shell (TerminalTab, shellServers.js): a chip
+   per port in the tab's toolbar, after the title; one bare port in the
+   drawer's slim bar. A click opens the page (beside the shell in Browse). */
+.term-servers {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.term-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--bv-line);
+  border-radius: 8px;
+  background: var(--bv-field);
+  color: var(--bv-text);
+  font: 12px var(--ui-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.term-server:hover { background: var(--bv-hover); }
+.term-server:focus-visible { outline: 2px solid var(--bv-accent, #60a5fa); outline-offset: 1px; }
+.term-server-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bv-good, #34d399);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bv-good, #34d399) 22%, transparent);
+}
+.term-server-host { font-variant-numeric: tabular-nums; }
+.term-server-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bv-accent, #60a5fa) 16%, transparent);
+  color: var(--bv-text);
+  font-weight: 600;
+}
+.term-server-action svg { font-size: 10.5px; }
+.term-server-more { color: var(--bv-dim); font-size: 11px; }
+.term-server.is-compact {
+  height: 22px;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+/* "Share with agents" (TerminalTab): an icon until it's on, then it says so
+   in the accent — a shell agents can read should never look like one that
+   they can't. */
+.term-share {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  justify-content: center;
+  padding: 0 9px;
+  border: 1px solid var(--bv-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bv-dim);
+  font: 600 12px var(--ui-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.term-share:hover { background: var(--bv-hover); color: var(--bv-text); }
+.term-share:focus-visible { outline: 2px solid var(--bv-accent, #60a5fa); outline-offset: 1px; }
+.term-share.is-on,
+.term-share-btn.is-on {
+  border-color: color-mix(in srgb, var(--bv-accent, #60a5fa) 60%, transparent);
+  background: color-mix(in srgb, var(--bv-accent, #60a5fa) 16%, transparent);
+  color: var(--bv-text);
 }

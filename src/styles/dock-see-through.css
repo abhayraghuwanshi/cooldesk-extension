@@ -56,16 +56,12 @@ html.dock-see-through *::after {
 }
 
 /* ---- Sidebar (left/right) ----
-   Notification Center style: no panel at all — each card is its own tile
-   floating straight on the desktop, with only the desktop between them.
-   (A single native frosted panel behind everything was tried and read as a
-   big slab, the opposite of Notification Center.) The cards can't blur the
+   Each card is its own tile, on one panel behind them all (see "Sidebar
+   panel" at the end of this file). The cards can't blur the
    desktop the way macOS's own do — `backdrop-filter` only blurs page
    content, never what's behind the window. Without that blur, a see-through
    fill let busy windows/wallpaper show through the text (78% was tried and
-   was hard to read), so the fill is near-solid; the "floating on the
-   desktop" feel comes from the gaps between cards, not from the cards
-   themselves being transparent. Only `html.dock-sidebar`: the full app and the bar are
+   was hard to read), so the fill is near-solid. Only `html.dock-sidebar`: the full app and the bar are
    unaffected.
 
    Everything from here down is shared with Windows/Linux, where the panel is
@@ -94,16 +90,37 @@ html.dock-sidebar ::-webkit-scrollbar {
 html.dock-sidebar.dock-sidebar .cooldesk-tab-card,
 html.dock-sidebar.dock-sidebar .cooldesk-tab-group-card,
 html.dock-sidebar.dock-sidebar .cooldesk-workspace-card {
-  background: rgba(34, 34, 38, 0.96) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--sidebar-card-color, rgba(36, 33, 31, 0.97)) !important;
+  border: 1px solid #443e39 !important;
   border-radius: 14px !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* The active/sidebar overview can render regular tab cards and nested cards
+   that use the app-wide slate-blue palette. Every card surface uses the
+   sidebar's own warm palette (#24211f fill, #443e39 edge, #41343d selected:
+   the header, tool rail and tool panels) while keeping colored icons and
+   status marks. They used to be a cool grey with violet hover/selection,
+   so the cards looked like they came from a different app. */
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .cooldesk-tab-card,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .cooldesk-tab-group-card,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .cooldesk-workspace-card,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .tab-management-widget,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .widget-card,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .widget-board-card {
+  background-color: var(--sidebar-card-color, rgba(36, 33, 31, 0.97)) !important;
+  background-image: none !important;
+}
+
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .cooldesk-tab-card:hover,
+html.dock-sidebar.dock-sidebar .cooldesk-sidebar-page .cooldesk-tab-card.active {
+  background-color: rgba(46, 42, 39, 0.98) !important;
 }
 
 html.dock-sidebar.dock-sidebar .cooldesk-tab-card:hover,
 html.dock-sidebar.dock-sidebar .cooldesk-tab-group-card:hover,
 html.dock-sidebar.dock-sidebar .cooldesk-workspace-card:hover {
-  background: rgba(48, 48, 54, 0.98) !important;
+  background: rgba(46, 42, 39, 0.98) !important;
 }
 
 /* Popular Folders chips (cooldesk.css) have their own fill — a translucent
@@ -111,31 +128,31 @@ html.dock-sidebar.dock-sidebar .cooldesk-workspace-card:hover {
    treatment, or they float see-through and off-color between the other
    cards. Their dim grey path text is also lifted to stay readable. */
 html.dock-sidebar.dock-sidebar .cooldesk-folder-chip {
-  background: rgba(34, 34, 38, 0.96) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--sidebar-card-color, rgba(36, 33, 31, 0.97)) !important;
+  border: 1px solid #443e39 !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 html.dock-sidebar.dock-sidebar .cooldesk-folder-chip:hover {
-  background: rgba(48, 48, 54, 0.98) !important;
-  border-color: rgba(139, 92, 246, 0.45) !important;
+  background: rgba(46, 42, 39, 0.98) !important;
+  border-color: #5a524b !important;
 }
 
 /* The open folder's chip — must out-rank the tile !important fills above. */
 html.dock-sidebar.dock-sidebar .cooldesk-folder-chip.is-active {
-  background: rgba(76, 52, 140, 0.96) !important;
-  border-color: rgba(139, 92, 246, 0.7) !important;
+  background: #41343d !important;
+  border-color: #b5a2bf !important;
 }
 
 html.dock-sidebar .folder-chip-path {
-  color: #9ca3af;
+  color: #a9a199;
 }
 
 /* The corner control bar (update badge + layout switch) floats on the
    desktop too — same near-solid tile as the cards. */
 html.dock-sidebar.dock-sidebar .sidebar-control-bar {
-  background: rgba(34, 34, 38, 0.96) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: var(--sidebar-card-color, rgba(36, 33, 31, 0.97)) !important;
+  border: 1px solid #443e39 !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3) !important;
 }
 
@@ -201,7 +218,12 @@ html.dock-sidebar.dock-sidebar .cooldesk-workspace-card .compact-workspace-label
 html.dock-see-through .dockbar-shelf {
   width: max-content;
   max-width: none;
-  background: linear-gradient(180deg, rgba(40, 38, 46, 0.9), rgba(22, 21, 26, 0.94)) !important;
+}
+
+/* Not for Glass: these win over everything, and painted its clear shelf solid.
+   Its own fill and edge are in dockbar.css (`.dockbar--glass`). */
+html.dock-see-through .dockbar:not(.dockbar--glass) .dockbar-shelf {
+  background: var(--cooldock-midnight) !important;
   /* One clean hairline edge. dockbar.css's `0 ±1px` inset highlight/shade
      drew a second line inside the border that tapers to nothing at the left
      and right ends, so the edge looked doubled and broken there. Its
@@ -274,4 +296,78 @@ html.sidebar-resizing,
 html.sidebar-resizing * {
   cursor: ew-resize !important;
   user-select: none !important;
+}
+
+[data-sidebar-custom-color] :is(
+  .sidebar-workspace-heading,
+  .sidebar-settings-panel,
+  .sidebar-workspace-editor,
+  .sidebar-tool-panel:not([hidden]),
+  .workspace-context-panel,
+  .sh-card,
+  .cb-card,
+  .fm-window,
+  .dev-servers,
+  .cooldesk-tab-card,
+  .cooldesk-tab-group-card,
+  .cooldesk-workspace-card,
+  .tab-management-widget,
+  .widget-card,
+  .widget-board-card
+) {
+  background: var(--sidebar-card-color) !important;
+}
+
+/* ---- Sidebar panel ----
+   Every look has one rounded panel behind its cards: a darker shade of the
+   card color, or for Glass the native blur (below), which needs none here. */
+html.dock-sidebar [data-sidebar-panel]:not([data-sidebar-glass="native"])::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--sidebar-card-color, #24211f) 62%, #000);
+  pointer-events: none;
+}
+
+/* ---- Sidebar Glass (sidebar settings → Look) ----
+   One native macOS blur behind the whole panel (`dock_set_bar_glass`, always
+   dark: the sidebar's text is), with the cards as light tints on it. The
+   settings and workspace popovers stay solid, since they open over cards.
+   Where there is no native blur the cards keep a grey fill. */
+[data-sidebar-glass] {
+  --sidebar-card-color: rgba(58, 58, 60, 0.94);
+  --sidebar-glass-hover: rgba(78, 78, 80, 0.96);
+}
+[data-sidebar-glass="native"] {
+  --sidebar-card-color: rgba(255, 255, 255, 0.07);
+  --sidebar-glass-hover: rgba(255, 255, 255, 0.14);
+}
+
+html.dock-sidebar.dock-sidebar [data-sidebar-glass] :is(
+  .sidebar-workspace-heading,
+  .sidebar-tool-panel,
+  .cooldesk-tab-card,
+  .cooldesk-tab-group-card,
+  .cooldesk-workspace-card,
+  .cooldesk-folder-chip
+) {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: none !important;
+}
+
+html.dock-sidebar.dock-sidebar [data-sidebar-glass] :is(
+  .cooldesk-tab-card,
+  .cooldesk-tab-group-card,
+  .cooldesk-workspace-card,
+  .cooldesk-folder-chip
+):hover {
+  background: var(--sidebar-glass-hover) !important;
+}
+
+[data-sidebar-glass] .sidebar-settings-panel.sidebar-settings-panel,
+[data-sidebar-glass] .sidebar-workspace-editor.sidebar-workspace-editor {
+  background: #2c2c2e !important;
+  border-color: rgba(255, 255, 255, 0.16);
 }

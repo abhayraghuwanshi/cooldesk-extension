@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "CoolDesk",
-  "version": "2.0.22",
+  "version": "3.0.0",
   "identifier": "com.cooldesk.desktop",
   "build": {
-    "frontendDist": "../dist-tauri",
+    "frontendDist": "../dist-tauri/desktop",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
@@ -41,8 +41,8 @@
       {
         "label": "bar-handle",
         "title": "CoolDesk Dock Handle",
-        "width": 132,
-        "height": 22,
+        "width": 420,
+        "height": 28,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
@@ -54,7 +54,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:4545 ws://127.0.0.1:4545 http://localhost:4545 ws://localhost:4545 https://github.com https://api.github.com https: asset: http://asset.localhost https://asset.localhost; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' data: https://fonts.googleapis.com; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' asset: http://asset.localhost https://asset.localhost; frame-src 'self' https:",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:4545 ws://127.0.0.1:4545 http://127.0.0.1:4548 ws://127.0.0.1:4548 http://localhost:4545 ws://localhost:4545 http://localhost:4548 ws://localhost:4548 https://github.com https://api.github.com https: asset: http://asset.localhost https://asset.localhost; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' data: https://fonts.googleapis.com; img-src 'self' data: blob: https: asset: http://asset.localhost https://asset.localhost; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: asset: http://asset.localhost https://asset.localhost; frame-src 'self' https:",
       "freezePrototype": false,
       "dangerousDisableAssetCspModification": false,
       "assetProtocol": {
@@ -104,15 +104,12 @@
     "longDescription": "CoolDesk is an AI-powered workspace manager that helps you organize browser tabs, running apps, and workspaces across all your devices.",
     "copyright": "© 2025 CoolDesk",
     "category": "Productivity",
-    "resources": {
-      "resources/adblock-rules.json": "adblock-rules.json"
-    },
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
+      "icons/paper/cooldesk/32x32.png",
+      "icons/paper/cooldesk/128x128.png",
+      "icons/paper/cooldesk/128x128@2x.png",
+      "icons/paper/cooldesk/icon.icns",
+      "icons/paper/cooldesk/icon.ico"
     ],
     "windows": {
       "digestAlgorithm": "sha256",
